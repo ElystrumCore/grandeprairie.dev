@@ -188,14 +188,8 @@ summary:hover { text-decoration: underline; text-underline-offset: .25em; }
 .giving-intro { grid-area: intro; }
 .giving-intro h2 { font-size: clamp(2rem, 3.3vw, 3.1rem); max-width: 23ch; }
 .giving-options { grid-area: options; }
-#giving-impact { grid-area: impact; }
-#giving-impact:empty { display: none; }
-.giving-grid:has(#giving-impact:not(:empty)) { grid-template-areas: "intro options" "impact options"; }
-#giving-impact h3 { color: white; }
-#giving-impact progress { accent-color: white; }
 @media (max-width: 700px) {
-  .giving-grid, .giving-grid:has(#giving-impact:not(:empty)) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "intro" "options" "impact"; }
-  .giving-grid:has(#giving-impact:empty) { grid-template-areas: "intro" "options"; }
+  .giving-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "intro" "options"; }
 }
 .other-ways { background: var(--mist); }
 .other-ways details p, .other-ways .direct-email { color: var(--ink); }
