@@ -37,3 +37,49 @@ export const onRequestPost: PagesFunction<Env> = async ({ params, env, request, 
 
   return Response.json({ success: true }, { status: 201 });
 };
+
+// DELETE /api/admin/organizations/:id/members  body: { profile_id }
+// Org membership grants fundraising management (including where donate buttons point), so admins
+// need a way to revoke it.
+export const onRequestDelete: PagesFunction<Env> = async ({ params, env, request, data }) => {
+  const user = (data as { user?: { profileId: number } }).user;
+  if (!user) return new Response("Unauthorized", { status: 401 });
+  if (!(await isAdminInDb(env.DB, user.profileId))) return new Response("Forbidden", { status: 403 });
+
+  let body: { profile_id?: unknown };
+  try {
+    body = await request.json<{ profile_id?: unknown }>();
+  } catch {
+    return Response.json({ error: "profile_id required" }, { status: 400 });
+  }
+  const profileId = Number(body.profile_id);
+  if (!Number.isInteger(profileId) || profileId <= 0) return Response.json({ error: "profile_id required" }, { status: 400 });
+
+  const result = await env.DB.prepare(
+    "DELETE FROM organization_members WHERE organization_id = ? AND profile_id = ?",
+  ).bind(params.id, profileId).run();
+  if (!result.meta.changes) return new Response("Not found", { status: 404 });
+
+  await upsertRelationship(env, {
+    sourceType: "profile",
+    sourceId: profileId,
+    targetType: "organization",
+    targetId: String(params.id),
+    relationshipType: "member",
+    status: "inactive",
+    provenance: "organization_members",
+    metadata: {},
+  });
+  await recordSignal(env, {
+    actorProfileId: user.profileId,
+    signalType: "organization_member_removed",
+    targetType: "organization",
+    targetId: String(params.id),
+    topic: "organizations",
+    source: "admin",
+    outcome: "removed",
+    metadata: { profile_id: profileId },
+  });
+
+  return Response.json({ success: true });
+};

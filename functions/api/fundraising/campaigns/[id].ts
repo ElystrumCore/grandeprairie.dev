@@ -2,17 +2,18 @@ import type { Env } from "../../../lib/env";
 import {
   badRequest,
   campaignTextCompliant,
-  canManageOrg,
   isPublic,
   isReceiptEligible,
   loadCampaign,
   loadCampaignDetail,
-  loadFundraisingRow,
-  loadOrgById,
+  managerRole,
   parseCampaignInput,
   readJsonObject,
   ValidationError,
   viewerProfileId,
+  type CampaignRow,
+  type FundraisingRow,
+  type OrgRow,
 } from "../../../lib/fundraising";
 
 function campaignId(raw: unknown): number | null {
@@ -20,17 +21,32 @@ function campaignId(raw: unknown): number | null {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
+/** Campaign, its org and the org's fundraising row in one round trip. */
+async function loadCampaignContext(env: Env, id: number) {
+  const joined = await env.DB.prepare(
+    `SELECT c.*, o.slug AS org_slug, o.name AS org_name, f.organization_id AS f_org
+       FROM fundraising_campaigns c
+       JOIN organizations o ON o.id = c.organization_id
+       LEFT JOIN org_fundraising f ON f.organization_id = c.organization_id
+      WHERE c.id = ?`,
+  ).bind(id).first<CampaignRow & { org_slug: string; org_name: string; f_org: number | null }>();
+  if (!joined) return null;
+  const org: OrgRow = { id: joined.organization_id, slug: joined.org_slug, name: joined.org_name };
+  const row = joined.f_org === null
+    ? null
+    : await env.DB.prepare("SELECT * FROM org_fundraising WHERE organization_id = ?").bind(org.id).first<FundraisingRow>();
+  return { campaign: joined as CampaignRow, org, row };
+}
+
 // GET /api/fundraising/campaigns/:id
 export const onRequestGet: PagesFunction<Env> = async ({ params, env, data }) => {
   const id = campaignId(params.id);
-  const campaign = id ? await loadCampaign(env, id) : null;
-  if (!campaign) return new Response("Not found", { status: 404 });
-  const org = await loadOrgById(env, campaign.organization_id);
-  if (!org) return new Response("Not found", { status: 404 });
-  const row = await loadFundraisingRow(env, org.id);
+  const context = id ? await loadCampaignContext(env, id) : null;
+  if (!context) return new Response("Not found", { status: 404 });
+  const { campaign, org, row } = context;
 
   const publiclyVisible = campaign.status !== "draft" && isPublic(row) && campaignTextCompliant(campaign, row);
-  if (!publiclyVisible && !(await canManageOrg(env, viewerProfileId(data), org.id))) {
+  if (!publiclyVisible && !(await managerRole(env, viewerProfileId(data), org.id))) {
     return new Response("Not found", { status: 404 });
   }
   return Response.json(await loadCampaignDetail(env, campaign, org, row));
@@ -41,14 +57,12 @@ export const onRequestPatch: PagesFunction<Env> = async ({ params, env, data, re
   const profileId = viewerProfileId(data);
   if (profileId === null) return new Response("Unauthorized", { status: 401 });
   const id = campaignId(params.id);
-  const campaign = id ? await loadCampaign(env, id) : null;
-  if (!campaign) return new Response("Not found", { status: 404 });
-  const org = await loadOrgById(env, campaign.organization_id);
-  if (!org) return new Response("Not found", { status: 404 });
-  if (!(await canManageOrg(env, profileId, org.id))) return new Response("Forbidden", { status: 403 });
+  const context = id ? await loadCampaignContext(env, id) : null;
+  if (!context) return new Response("Not found", { status: 404 });
+  const { campaign, org, row } = context;
+  if (!(await managerRole(env, profileId, org.id))) return new Response("Forbidden", { status: 403 });
 
   try {
-    const row = await loadFundraisingRow(env, org.id);
     const input = parseCampaignInput(await readJsonObject(request), {
       receiptEligible: isReceiptEligible(row),
       allowedStatuses: ["draft", "published", "closed"],

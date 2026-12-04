@@ -1,6 +1,6 @@
 # Fundraising API contract (v1.1)
 
-Status: **v1 implemented** on branch `feat/fundraising-backend` (Claude, PR #14); 80 local end-to-end checks pass against `wrangler pages dev`.
+Status: **v1 implemented** on branch `feat/fundraising-backend` (Claude, PR #14); 173 local end-to-end checks pass against `wrangler pages dev` (see `scripts/fundraising-e2e.py`).
 **v1.1 (media fields, marked `v1.1` below) is implemented too.** Every v1.1 change is additive, so v1 clients keep working.
 Frontend: Codex. Change this file first if the contract has to move; both sides build to it.
 
@@ -33,6 +33,9 @@ Research (December 2026, Canada/Alberta) settled the shape:
 - Timestamps are SQLite UTC strings, `YYYY-MM-DD HH:MM:SS`, like other endpoints. Treat as UTC.
 - Errors: `400` → `{ "error": string }` JSON. `401`, `403` and `404` may be plain-text bodies (house style), so check `response.ok` before parsing.
 - Booleans come back as real JSON booleans in these endpoints (not 0/1).
+- **Writes must send `Content-Type: application/json`**, or the server returns `400`. Together with the SameSite=Lax session cookie, this keeps cross-site form posts out.
+- **Campaign dates (`starts_at`, `ends_at`) are Grande Prairie calendar dates (America/Edmonton).** A campaign stays active through the whole of its `ends_at` day in local time, and "today" for validation is the local date.
+- **Text fields:** omitting a field keeps its value. `null`, `""` and whitespace-only strings all clear it.
 
 ## Who can do what
 
@@ -88,11 +91,14 @@ export interface FundraisingProfile {
   monthly_donate_href: string | null; // "/api/fundraising/donate/<slug>?type=monthly" when a monthly link is set
   provider: DonationProvider;    // detected from donation_url host
   provider_label: string;        // "Stripe", "Zeffy", "CanadaHelps", ... ("their donation page" for other)
+  monthly_provider: DonationProvider | null;   // detected from monthly_donation_url
+  monthly_provider_label: string | null;
+  monthly_disclosure: string | null; // show THIS next to the monthly button (may name a different provider)
   purpose: string;               // what donations pay for (required before enabling), <= 600 chars
   cost_context: string | null;   // e.g. "A qualified service dog can cost $20,000–$50,000." <= 300
   contact_email: string;         // for donor questions (required before enabling)
   suggested_amounts: SuggestedAmount[]; // 0..6, display-only (donor enters amount on provider page)
-  charity_status: CharityStatus;
+  charity_status: CharityStatus; // informational; branch on receipt_eligible, never on this
   receipt_eligible: boolean;     // true ONLY for admin-verified registered charities
   cra_business_number: string | null;   // only returned when receipt_eligible
   disclosure: string;            // server-built text: MUST be shown next to every donate button
@@ -115,6 +121,7 @@ export interface FundraisingCampaignSummary {
   ends_at: string | null;
   status: "draft" | "published" | "closed"; // don't show "published" to visitors; "closed" may show as "Ended"
   donate_href: string;           // "/api/fundraising/donate/<slug>?campaign=<id>"
+  donation_url: string | null;   // the campaign's own donation page override (null = org default)
   cover_media: MediaAsset | null; // v1.1: card image and campaign-page hero
   cover_line: string | null;     // v1.1: one emotive line over the cover, <= 120
 }
@@ -124,7 +131,8 @@ export interface FundraisingCampaign extends FundraisingCampaignSummary {
   organization_name: string;
   disclosure: string;
   receipt_eligible: boolean;
-  progress: ProgressUpdate[];    // newest first, max 20
+  can_donate: boolean;           // show the donate button only when true (org public, campaign active, text compliant)
+  progress: ProgressUpdate[];    // newest first, max 20; a note with stale tax wording comes back as null
 }
 
 export interface ProgressUpdate {
@@ -155,7 +163,9 @@ export interface FundraisingManageView {
   ab_cfa_registered: boolean;    // Alberta Charitable Fund-raising Act registration (admin-set)
   receipt_eligible: boolean;
   missing: string[];             // what blocks `public`: any of "enabled","donation_url","purpose","contact_email","charity_status","remove_tax_wording"
-  campaigns: FundraisingCampaignSummary[]; // all statuses
+  campaigns: Array<FundraisingCampaignSummary & {
+    hidden_reason: "remove_tax_wording" | null; // why a published campaign isn't shown publicly
+  }>;                            // all statuses
   click_count_30d: number;       // donate-redirect clicks, last 30 days (no personal data)
   viewer_is_admin: boolean;
 }
@@ -176,6 +186,14 @@ The server checks these on every write and returns `400 { error }` on failure.
 - **Honesty.** Set `illustrative: true` for stock or representative media. When it's true the UI shows an "Illustrative" label beside the credit. Stock or AI-generated people must never be presented as the people helped.
 - **Compliance text rules apply** to `alt`, `credit`, scene `heading` and `body`, and campaign `cover_line`.
 - **Limits:** `scenes` can have up to 5 entries; a profile has one `hero_media`; a campaign has one `cover_media`.
+- **When consent is required:** any write whose `hero_media`, `scenes` or `cover_media` is non-empty must include `media_consent_confirmed: true` (the literal boolean), even if the media is unchanged. Clearing media (`null` or `[]`) needs no consent.
+
+**Other server limits:**
+- `goal_cents` between 100 and 100,000,000;
+- `raised_cents` between 0 and 100,000,000;
+- `donor_count` between 0 and 1,000,000;
+- `contact_email` up to 254 characters, stored lower-cased;
+- donation URLs up to 500 characters. A trailing dot on the host is ignored when checking for grandeprairie.dev and `grandeprairie-dev.pages.dev`, which are both refused.
 
 **Front-end rules for media** (not enforced by the server):
 - Videos use `muted`, `loop`, `playsinline`, `preload="metadata"` and the `poster`. Off-screen videos are paused (IntersectionObserver).
@@ -200,7 +218,7 @@ Don't present it as a live or verified figure.
 > not a registered charity, so donations are not eligible for an official tax receipt.
 > Questions: partnerupfdn@gmail.com
 
-Show it verbatim near every donate button and on the campaign page. Don't paraphrase it. A campaign's `disclosure` names the campaign's own provider when it has a `donation_url` override.
+Show it verbatim near every donate button and on the campaign page. Don't paraphrase it. The monthly button uses `monthly_disclosure`, because the monthly link can be on a different provider. A campaign's `disclosure` names the campaign's own provider when it has a `donation_url` override.
 
 ## Endpoints
 
@@ -218,6 +236,7 @@ Query: `q` (search org name/purpose/campaign title, <= 80 chars, optional).
 → `200 FundraisingCampaign`. Draft campaigns and campaigns of non-public orgs are `404` unless the viewer is a manager.
 
 #### `GET /api/fundraising/donate/:orgSlug[?campaign=<id>|?type=monthly]`
+If both `type=monthly` and `campaign` are given, `type=monthly` wins. Click counts are approximate (anonymous, not deduplicated).
 Logs an anonymous click (org, campaign, day; no IP, no cookie, no user id) and returns
 **`302 Location: <url>`**: the campaign override if `campaign` is given and has one, the monthly link for `type=monthly`, otherwise the org's `donation_url`. Returns `404` if the org isn't public (or `type=monthly` with no monthly link).
 Use it as a plain `<a href={donate_href} target="_blank" rel="noopener noreferrer">`.
@@ -276,10 +295,13 @@ Body:
 → `201 FundraisingCampaign`.
 
 #### `PATCH /api/fundraising/campaigns/:id`
+Status transitions: draft → published needs a public org profile. A campaign that is already published can be edited (and stays published) even while the profile isn't public, though it isn't shown publicly. published → draft, any → closed, and closed → published (reopen, with the same public-profile rule) are all allowed.
 Takes the same fields as create, all optional, plus `status: "closed"`, including v1.1's `cover_media` and `cover_line`. → `200 FundraisingCampaign`.
 
 #### `POST /api/fundraising/campaigns/:id/progress`
 Body: `{ "raised_cents": 1250000, "donor_count": 48, "note": "Thank you, mystery dinner guests!" }`
+- An omitted `donor_count` keeps the current count, and `null` clears it.
+- Totals may go down, since a later update can correct an earlier one. Progress can be posted to a campaign in any status.
 - Appends to the progress history and updates the campaign total.
 - `raised_cents` is between 0 and 100,000,000.
 - `note` is optional.
@@ -293,7 +315,7 @@ Body (all optional):
 { "enabled": true, "charity_status": "nonprofit",
   "cra_business_number": null, "charity_verified": false, "ab_cfa_registered": false }
 ```
-- `charity_verified: true` requires `charity_status: "registered_charity"` and a CRA BN in the form `123456789RR0001`. It stamps `charity_verified_at`. The admin is confirming they checked the CRA List of Charities.
+- `charity_verified: true` requires `charity_status: "registered_charity"` and a CRA BN in the form `123456789RR0001`. Spaces are removed and letters upper-cased before checking. Sending a non-null BN while the status is anything else is `400`; changing the status away from `registered_charity` clears a stored BN. It stamps `charity_verified_at`. The admin is confirming they checked the CRA List of Charities.
 - Changing `charity_status` or the BN clears the verification.
 - `enabled: true` is allowed while fields are still missing; the profile simply stays non-public until `missing` is empty.
 → `200 FundraisingManageView`.
@@ -302,8 +324,20 @@ Body (all optional):
 
 These apply to `purpose`, `cost_context`, suggested-amount labels, campaign `title`, `summary`, `story` and progress `note`, plus (v1.1) media `alt` and `credit`, scene `heading` and `body`, and campaign `cover_line`. A violation returns `400 { error }` with a human-readable message, so show it inline.
 
-1. **Raffle and lottery wording is always rejected.** Case-insensitive matches for `raffle`, `50/50`, `lottery`, `sweepstake`, `chance to win`, `prize draw`, or `draw` next to `win`/`prize`.
-2. **Tax-receipt wording is rejected unless `receipt_eligible`.** This covers `tax receipt`, `tax-deductible`, `tax deductible`, `charitable receipt`, `tax credit`, and `receipt for tax`.
+Text is normalized first: Unicode NFKC, zero-width characters removed, Unicode dashes folded to `-`, whitespace collapsed.
+
+1. **Raffle and lottery wording is always rejected.** That covers:
+   - `raffle` and its stems (`raffling`, `Rafflebox`), `lottery`, `lotto`, `sweepstake(s)` and `bingo`;
+   - `50/50`, `50-50` and `50:50`, plus `fifty-fifty` and `fifty/fifty`;
+   - `enter to win`, and `chance(s) to/of/at win(ning)`;
+   - `prize draw(ing)`, and `draw`/`drawn`/`drawing` near `win`/`winner`/`prize`.
+2. **Tax-receipt wording is rejected unless `receipt_eligible`.** That covers:
+   - `tax receipt`, `tax-deductible`/`tax deductable`, `tax credit`, `tax-exempt` and `tax-free`;
+   - a bare `deductible`;
+   - `charitable`, `official`, `donation`, `CRA` or `income tax` receipt;
+   - `receipt for tax` and `for tax purposes`.
+
+The patterns target what a careless but honest manager would type. They are a guardrail, not a guarantee.
 
 The UI should never add its own "tax-deductible" or "receipt" copy. Branch on `receipt_eligible`.
 

@@ -1,7 +1,7 @@
 import type { Env } from "../../../lib/env";
 import {
   badRequest,
-  canManageOrg,
+  managerRole,
   checkComplianceText,
   isReceiptEligible,
   LIMITS,
@@ -27,8 +27,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ params, env, data }) =>
   if (profileId === null) return new Response("Unauthorized", { status: 401 });
   const org = await loadOrgBySlug(env, String(params.slug));
   if (!org) return new Response("Not found", { status: 404 });
-  if (!(await canManageOrg(env, profileId, org.id))) return new Response("Forbidden", { status: 403 });
-  return Response.json(await loadManageView(env, org, profileId));
+  const role = await managerRole(env, profileId, org.id);
+  if (!role) return new Response("Forbidden", { status: 403 });
+  return Response.json(await loadManageView(env, org, role === "admin"));
 };
 
 // PUT /api/organizations/:slug/fundraising: org managers edit the public-facing profile.
@@ -37,7 +38,8 @@ export const onRequestPut: PagesFunction<Env> = async ({ params, env, data, requ
   if (profileId === null) return new Response("Unauthorized", { status: 401 });
   const org = await loadOrgBySlug(env, String(params.slug));
   if (!org) return new Response("Not found", { status: 404 });
-  if (!(await canManageOrg(env, profileId, org.id))) return new Response("Forbidden", { status: 403 });
+  const role = await managerRole(env, profileId, org.id);
+  if (!role) return new Response("Forbidden", { status: 403 });
 
   try {
     const body = await readJsonObject(request);
@@ -89,7 +91,7 @@ export const onRequestPut: PagesFunction<Env> = async ({ params, env, data, requ
          updated_at = datetime('now')`,
     ).bind(org.id, ...Object.values(fields), profileId).run();
 
-    return Response.json(await loadManageView(env, org, profileId));
+    return Response.json(await loadManageView(env, org, role === "admin"));
   } catch (error) {
     return badRequest(error);
   }

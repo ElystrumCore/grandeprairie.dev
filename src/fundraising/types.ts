@@ -26,6 +26,9 @@ export interface FundraisingProfile {
   monthly_donate_href: string | null; // "/api/fundraising/donate/<slug>?type=monthly" when a monthly link is set
   provider: DonationProvider; // detected from donation_url host
   provider_label: string; // "Stripe", "Zeffy", "CanadaHelps", ... ("their donation page" for other)
+  monthly_provider: DonationProvider | null;
+  monthly_provider_label: string | null;
+  monthly_disclosure: string | null; // show next to the monthly button (may name a different provider)
   purpose: string; // what donations pay for (required before enabling), <= 600 chars
   cost_context: string | null; // e.g. "A qualified service dog can cost $20,000–$50,000." <= 300
   contact_email: string; // for donor questions (required before enabling)
@@ -51,6 +54,11 @@ export interface FundraisingCampaignSummary {
   ends_at: string | null;
   status: "draft" | "published" | "closed";
   donate_href: string; // "/api/fundraising/donate/<slug>?campaign=<id>"
+  donation_url: string | null; // campaign's own donation page override, if any
+}
+
+export interface ManagedCampaignSummary extends FundraisingCampaignSummary {
+  hidden_reason: "remove_tax_wording" | null; // why a published campaign isn't shown publicly
 }
 
 export interface FundraisingCampaign extends FundraisingCampaignSummary {
@@ -58,6 +66,7 @@ export interface FundraisingCampaign extends FundraisingCampaignSummary {
   organization_name: string;
   disclosure: string;
   receipt_eligible: boolean;
+  can_donate: boolean; // server decides whether to show the donate button
   progress: ProgressUpdate[]; // newest first, max 20
 }
 
@@ -87,7 +96,7 @@ export interface FundraisingManageView {
   ab_cfa_registered: boolean; // Alberta Charitable Fund-raising Act registration (admin-set)
   receipt_eligible: boolean;
   missing: string[]; // what blocks `public`, e.g. ["donation_url","enabled"]
-  campaigns: FundraisingCampaignSummary[]; // all statuses
+  campaigns: ManagedCampaignSummary[]; // all statuses
   click_count_30d: number; // donate-redirect clicks, last 30 days (no personal data)
   viewer_is_admin: boolean;
 }

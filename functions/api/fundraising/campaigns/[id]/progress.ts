@@ -32,7 +32,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ params, env, data, req
     const row = await loadFundraisingRow(env, org.id);
     const raised = optionalInt(body, "raised_cents", 0, LIMITS.raisedMax, "Amount raised");
     if (raised === undefined || raised === null) throw new ValidationError("Amount raised is required, in cents");
-    const donorCount = optionalInt(body, "donor_count", 0, LIMITS.donorCountMax, "Donor count") ?? null;
+    // Omitted donor_count keeps the campaign's current count; null clears it.
+    const donorCountInput = optionalInt(body, "donor_count", 0, LIMITS.donorCountMax, "Donor count");
+    const donorCount = donorCountInput === undefined ? campaign.donor_count : donorCountInput;
     const note = optionalText(body, "note", LIMITS.note, "Note") ?? null;
     checkComplianceText("Note", note, isReceiptEligible(row));
 

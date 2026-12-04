@@ -53,7 +53,12 @@ export const onRequestPatch: PagesFunction<Env> = async ({ params, env, data, re
       else if (typeof raw === "string") businessNumber = normalizeBusinessNumber(raw);
       else throw new ValidationError("cra_business_number must be text");
     }
-    if (status !== "registered_charity") businessNumber = null;
+    if (status !== "registered_charity") {
+      if ("cra_business_number" in body && businessNumber) {
+        throw new ValidationError("A CRA registration number only applies when charity_status is registered_charity");
+      }
+      businessNumber = null;
+    }
     if (businessNumber && !CRA_BN_PATTERN.test(businessNumber)) {
       throw new ValidationError("CRA registration number must look like 123456789RR0001");
     }
@@ -101,7 +106,7 @@ export const onRequestPatch: PagesFunction<Env> = async ({ params, env, data, re
       profileId,
     ).run();
 
-    return Response.json(await loadManageView(env, org, profileId));
+    return Response.json(await loadManageView(env, org, true));
   } catch (error) {
     return badRequest(error);
   }

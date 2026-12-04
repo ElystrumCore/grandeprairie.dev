@@ -1,3 +1,4 @@
+import { Link } from "wouter";
 import { displayDate, dollars } from "./api";
 import type { FundraisingCampaignSummary, FundraisingProfile } from "./types";
 import "./fundraising.css";
@@ -33,6 +34,7 @@ export function DonateLink({
       >
         {label}
         <span aria-hidden="true"> ↗</span>
+        <span className="sr-only"> (opens in a new tab)</span>
       </a>
       <p className="give-disclosure">{disclosure}</p>
     </div>
@@ -72,7 +74,7 @@ export function CampaignSummary({
   return (
     <article className="give-entry">
       <h3>
-        <a href={`/give/${campaign.id}`}>{campaign.title}</a>
+        <Link href={`/give/${campaign.id}`}>{campaign.title}</Link>
       </h3>
       <p>{campaign.summary}</p>
       {campaign.goal_cents !== null && (
@@ -121,12 +123,16 @@ export function GivingPanel({ profile }: { profile: FundraisingProfile }) {
         disclosure={profile.disclosure}
         label={`Donate on ${provider}`}
       />
-      {profile.monthly_donate_href && (
+      {profile.monthly_donate_href && profile.monthly_disclosure && (
         <DonateLink
           href={profile.monthly_donate_href}
           slug={profile.organization_slug}
-          disclosure={profile.disclosure}
-          label="Give monthly"
+          disclosure={profile.monthly_disclosure}
+          label={
+            profile.monthly_provider === "other" || !profile.monthly_provider_label
+              ? "Give monthly"
+              : `Give monthly on ${profile.monthly_provider_label}`
+          }
         />
       )}
       {!!profile.campaigns.length && (

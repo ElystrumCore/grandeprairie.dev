@@ -1,5 +1,4 @@
 import type { Env } from "./env";
-import { isAdminInDb } from "./auth";
 
 // Link-out fundraising. The platform never processes or holds donations: every donate
 // button redirects to the organization's own donation page. See docs/fundraising-api.md.
@@ -112,25 +111,64 @@ export function badRequest(error: unknown): Response {
 // Compliance text rules (AGLC raffles; CRA receipt wording)
 // ---------------------------------------------------------------------------
 
-const RAFFLE_PATTERN =
-  /\b(raffles?|lotter(y|ies)|sweepstakes?)\b|\b50\s*\/\s*50\b|\bfifty[-\s]fifty\b|\bchance\s+to\s+win\b|\bprize\s+draws?\b|\bdraws?\b[^.!?\n]{0,40}\b(win|wins|winner|prizes?)\b|\b(win|winner|prizes?)\b[^.!?\n]{0,40}\bdraws?\b/i;
+// Matching runs on normalizeForCompliance() output: NFKC, zero-width characters removed, Unicode
+// dashes folded to "-", whitespace collapsed. Patterns aim at what a careless (not adversarial)
+// manager would type; see docs/fundraising-api.md "Compliance text rules".
+const RAFFLE_PATTERN = new RegExp(
+  [
+    String.raw`\braffl\w*`,
+    String.raw`\blotter(y|ies)\b`,
+    String.raw`\blotto\b`,
+    String.raw`\bsweepstakes?\b`,
+    String.raw`\bbingo\b`,
+    String.raw`\b50\s*[-/:]\s*50\b`,
+    String.raw`\bfifty\s*[-/:\s]\s*fifty\b`,
+    String.raw`\benter\s+(now\s+)?to\s+win\b`,
+    String.raw`\bchances?\s+(to|of|at)\s+win(ning)?\b`,
+    String.raw`\bprize\s+draw(s|ing|ings)?\b`,
+    String.raw`\bdraw(s|n|ing|ings)?\b[^.!?\n]{0,40}\b(win|wins|winner|winners|winning|prizes?)\b`,
+    String.raw`\b(win|wins|winner|winners|winning|prizes?)\b[^.!?\n]{0,40}\bdraw(s|n|ing|ings)?\b`,
+  ].join("|"),
+  "i",
+);
 
-const TAX_PATTERN =
-  /\btax[-\s]?(deductible|deductions?|receipts?|credits?)\b|\bcharitable\s+(tax\s+)?receipts?\b|\breceipts?\s+for\s+(income\s+)?tax\b/i;
+const TAX_PATTERN = new RegExp(
+  [
+    String.raw`\btax\s*-?\s*(deduct[ia]ble|deductions?|receipts?|credits?|exempt|free)\b`,
+    String.raw`\bdeduct[ia]ble\b`,
+    String.raw`\b(charitable|official|donation|cra|income\s+tax)\s+(tax\s+)?(donation\s+)?receipts?\b`,
+    String.raw`\breceipts?\s+for\s+(income\s+)?tax(es)?\b`,
+    String.raw`\bfor\s+tax\s+purposes\b`,
+  ].join("|"),
+  "i",
+);
+
+export function normalizeForCompliance(value: string): string {
+  return value
+    .normalize("NFKC")
+    .replace(/[\u00AD\u200B-\u200F\u2060\uFEFF]/g, "")
+    .replace(/[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g, "-")
+    .replace(/\s+/g, " ");
+}
+
+function hasTaxWording(value: string): boolean {
+  return TAX_PATTERN.test(normalizeForCompliance(value));
+}
 
 /** True when stored text carries tax-receipt wording the org is no longer eligible to use. */
 export function hasStaleTaxWording(texts: Array<string | null | undefined>, receiptEligible: boolean): boolean {
-  return !receiptEligible && texts.some((text) => Boolean(text) && TAX_PATTERN.test(text!));
+  return !receiptEligible && texts.some((text) => Boolean(text) && hasTaxWording(text!));
 }
 
 export function checkComplianceText(field: string, value: string | null | undefined, receiptEligible: boolean): void {
   if (!value) return;
-  if (RAFFLE_PATTERN.test(value)) {
+  const normalized = normalizeForCompliance(value);
+  if (RAFFLE_PATTERN.test(normalized)) {
     throw new ValidationError(
       `${field}: raffles, 50/50s, lotteries and prize draws need an AGLC licence and an approved raffle system, so they can't be offered here. Remove that wording.`,
     );
   }
-  if (!receiptEligible && TAX_PATTERN.test(value)) {
+  if (!receiptEligible && TAX_PATTERN.test(normalized)) {
     throw new ValidationError(
       `${field}: only a verified CRA registered charity can mention tax receipts or tax-deductible gifts. Remove that wording.`,
     );
@@ -167,8 +205,9 @@ const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 export function optionalDate(body: Record<string, unknown>, key: string, label: string): string | null | undefined {
   const value = optionalText(body, key, 10, label);
   if (value === undefined || value === null) return value;
-  if (!DATE_PATTERN.test(value) || Number.isNaN(Date.parse(`${value}T00:00:00Z`))) {
-    throw new ValidationError(`${label} must be a date like 2027-03-31`);
+  const parsed = new Date(`${value}T00:00:00Z`);
+  if (!DATE_PATTERN.test(value) || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
+    throw new ValidationError(`${label} must be a real date like 2027-03-31`);
   }
   return value;
 }
@@ -177,8 +216,18 @@ export function sqliteNow(): string {
   return new Date().toISOString().replace("T", " ").slice(0, 19);
 }
 
-export function todayUtc(): string {
-  return new Date().toISOString().slice(0, 10);
+const LOCAL_DATE = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Edmonton",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+/** Today's calendar date in Grande Prairie (America/Edmonton), YYYY-MM-DD. Campaign dates are local dates. */
+export function todayLocal(): string {
+  const value = LOCAL_DATE.format(new Date());
+  if (!DATE_PATTERN.test(value)) throw new Error(`Unexpected local date format: ${value}`);
+  return value;
 }
 
 const EMAIL_PATTERN = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[^\s@<>()[\]\\,;:"]{2,}$/;
@@ -199,8 +248,9 @@ export function parseDonationUrl(value: string | null | undefined, label: string
   }
   if (url.protocol !== "https:") throw new ValidationError(`${label} must start with https://`);
   if (url.username || url.password) throw new ValidationError(`${label} must not contain a username or password`);
-  const host = url.hostname.toLowerCase();
-  if (host === "grandeprairie.dev" || host.endsWith(".grandeprairie.dev") || host === "localhost" || !host.includes(".")) {
+  const host = url.hostname.toLowerCase().replace(/\.+$/, "");
+  const ownHost = (domain: string) => host === domain || host.endsWith(`.${domain}`);
+  if (ownHost("grandeprairie.dev") || ownHost("grandeprairie-dev.pages.dev") || host === "localhost" || !host.includes(".")) {
     throw new ValidationError(`${label} must be the organization's own donation page on another site`);
   }
   return url.toString();
@@ -484,21 +534,35 @@ export const PUBLIC_PROFILE_SQL = `f.enabled = 1
   AND f.contact_email IS NOT NULL
   AND f.charity_status <> 'unknown'`;
 
-/** SQL fragment for campaigns shown publicly as active, for a row aliased `c`. */
-export const ACTIVE_CAMPAIGN_SQL = `c.status = 'published' AND (c.ends_at IS NULL OR c.ends_at >= date('now'))`;
+/** SQL fragment for campaigns shown publicly as active, for a row aliased `c`. ends_at is a local (Edmonton) date. */
+export function activeCampaignSql(): string {
+  return `c.status = 'published' AND (c.ends_at IS NULL OR c.ends_at >= '${todayLocal()}')`;
+}
+
+export function isCampaignActive(campaign: Pick<CampaignRow, "status" | "ends_at">): boolean {
+  return campaign.status === "published" && (!campaign.ends_at || campaign.ends_at >= todayLocal());
+}
 
 export function viewerProfileId(data: unknown): number | null {
   const user = (data as { user?: { profileId?: number } } | undefined)?.user;
   return typeof user?.profileId === "number" ? user.profileId : null;
 }
 
+/** "admin" (site admin), "member" (org member) or null. One D1 round trip. */
+export async function managerRole(env: Env, profileId: number | null, organizationId: number): Promise<"admin" | "member" | null> {
+  if (profileId === null) return null;
+  const row = await env.DB.prepare(
+    `SELECT p.is_admin AS is_admin,
+            EXISTS (SELECT 1 FROM organization_members m WHERE m.organization_id = ? AND m.profile_id = p.id) AS is_member
+       FROM profiles p WHERE p.id = ?`,
+  ).bind(organizationId, profileId).first<{ is_admin: number; is_member: number }>();
+  if (!row) return null;
+  if (row.is_admin === 1) return "admin";
+  return row.is_member === 1 ? "member" : null;
+}
+
 export async function canManageOrg(env: Env, profileId: number | null, organizationId: number): Promise<boolean> {
-  if (profileId === null) return false;
-  if (await isAdminInDb(env.DB, profileId)) return true;
-  const member = await env.DB.prepare(
-    "SELECT 1 AS ok FROM organization_members WHERE organization_id = ? AND profile_id = ?",
-  ).bind(organizationId, profileId).first<{ ok: number }>();
-  return Boolean(member);
+  return (await managerRole(env, profileId, organizationId)) !== null;
 }
 
 // ---------------------------------------------------------------------------
@@ -546,6 +610,7 @@ export function serializeCampaignSummary(orgSlug: string, campaign: CampaignRow)
     ends_at: campaign.ends_at,
     status: campaign.status,
     donate_href: donateHref(orgSlug, { campaignId: campaign.id }),
+    donation_url: campaign.donation_url,
     cover_media: readMedia(campaign.cover_media),
     cover_line: campaign.cover_line,
   };
@@ -553,6 +618,7 @@ export function serializeCampaignSummary(orgSlug: string, campaign: CampaignRow)
 
 export function serializePublicProfile(org: OrgRow, row: FundraisingRow, campaigns: CampaignRow[]) {
   const provider = detectProvider(row.donation_url);
+  const monthlyProvider = detectProvider(row.monthly_donation_url);
   const receiptEligible = isReceiptEligible(row);
   return {
     organization_id: org.id,
@@ -563,6 +629,11 @@ export function serializePublicProfile(org: OrgRow, row: FundraisingRow, campaig
     monthly_donate_href: row.monthly_donation_url ? donateHref(org.slug, { monthly: true }) : null,
     provider,
     provider_label: providerLabel(provider),
+    monthly_provider: monthlyProvider,
+    monthly_provider_label: row.monthly_donation_url ? providerLabel(monthlyProvider) : null,
+    monthly_disclosure: row.monthly_donation_url
+      ? buildDisclosure(org.name, { ...row, donation_url: row.monthly_donation_url })
+      : null,
     purpose: row.purpose!,
     cost_context: row.cost_context,
     contact_email: row.contact_email!,
@@ -583,16 +654,18 @@ export async function loadPublicProfile(env: Env, org: OrgRow) {
   if (!isPublic(row)) return null;
   const { results } = await env.DB.prepare(
     `SELECT c.* FROM fundraising_campaigns c
-      WHERE c.organization_id = ? AND ${ACTIVE_CAMPAIGN_SQL}
+      WHERE c.organization_id = ? AND ${activeCampaignSql()}
       ORDER BY c.created_at DESC, c.id DESC
-      LIMIT 20`,
+      LIMIT 100`,
   ).bind(org.id).all<CampaignRow>();
-  return serializePublicProfile(org, row, results.filter((campaign) => campaignTextCompliant(campaign, row)));
+  // Filter before capping, so campaigns hidden for stale wording don't push compliant ones out.
+  const visible = results.filter((campaign) => campaignTextCompliant(campaign, row)).slice(0, 20);
+  return serializePublicProfile(org, row, visible);
 }
 
-export async function loadManageView(env: Env, org: OrgRow, profileId: number) {
-  const row = await loadFundraisingRow(env, org.id);
-  const [{ results: campaigns }, clicks, viewerIsAdmin] = await Promise.all([
+export async function loadManageView(env: Env, org: OrgRow, viewerIsAdmin: boolean) {
+  const [row, { results: campaigns }, clicks] = await Promise.all([
+    loadFundraisingRow(env, org.id),
     env.DB.prepare(
       `SELECT * FROM fundraising_campaigns WHERE organization_id = ?
         ORDER BY CASE status WHEN 'published' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END, created_at DESC, id DESC`,
@@ -601,7 +674,6 @@ export async function loadManageView(env: Env, org: OrgRow, profileId: number) {
       `SELECT COALESCE(SUM(clicks), 0) AS total FROM fundraising_clicks
         WHERE organization_id = ? AND day >= date('now', '-30 days')`,
     ).bind(org.id).first<{ total: number }>(),
-    isAdminInDb(env.DB, profileId),
   ]);
   const missing = missingForPublic(row);
   return {
@@ -624,17 +696,26 @@ export async function loadManageView(env: Env, org: OrgRow, profileId: number) {
     ab_cfa_registered: Boolean(row?.ab_cfa_registered),
     receipt_eligible: isReceiptEligible(row),
     missing,
-    campaigns: campaigns.map((campaign) => serializeCampaignSummary(org.slug, campaign)),
+    campaigns: campaigns.map((campaign) => ({
+      ...serializeCampaignSummary(org.slug, campaign),
+      // Tells managers why a published campaign isn't showing publicly.
+      hidden_reason: campaignTextCompliant(campaign, row) ? null : "remove_tax_wording",
+    })),
     click_count_30d: clicks?.total ?? 0,
     viewer_is_admin: viewerIsAdmin,
   };
 }
 
 export async function loadCampaignDetail(env: Env, campaign: CampaignRow, org: OrgRow, row: FundraisingRow | null) {
-  const { results: progress } = await env.DB.prepare(
+  const { results } = await env.DB.prepare(
     `SELECT raised_cents, donor_count, note, created_at FROM fundraising_progress_updates
       WHERE campaign_id = ? ORDER BY created_at DESC, id DESC LIMIT 20`,
-  ).bind(campaign.id).all();
+  ).bind(campaign.id).all<{ raised_cents: number; donor_count: number | null; note: string | null; created_at: string }>();
+  const receiptEligible = isReceiptEligible(row);
+  // A note written while the org was a verified charity can't be edited later, so hide stale wording.
+  const progress = results.map((update) => (
+    update.note && hasStaleTaxWording([update.note], receiptEligible) ? { ...update, note: null } : update
+  ));
   const fallbackRow = row ?? ({
     organization_id: org.id, enabled: 0, donation_url: null, monthly_donation_url: null, purpose: null,
     cost_context: null, contact_email: null, suggested_amounts: "[]", hero_media: null, scenes: "[]",
@@ -646,7 +727,9 @@ export async function loadCampaignDetail(env: Env, campaign: CampaignRow, org: O
     story: campaign.story,
     organization_name: org.name,
     disclosure: buildDisclosure(org.name, campaign.donation_url ? { ...fallbackRow, donation_url: campaign.donation_url } : fallbackRow),
-    receipt_eligible: isReceiptEligible(row),
+    receipt_eligible: receiptEligible,
+    // Server-side answer to "show the donate button?": org public, campaign active and compliant.
+    can_donate: isPublic(row) && isCampaignActive(campaign) && campaignTextCompliant(campaign, row),
     progress,
   };
 }
@@ -690,7 +773,7 @@ export function parseCampaignInput(
   if (startsAt !== undefined) input.starts_at = startsAt;
   const endsAt = optionalDate(body, "ends_at", "End date");
   if (endsAt !== undefined) {
-    if (endsAt !== null && endsAt < todayUtc()) throw new ValidationError("End date can't be in the past");
+    if (endsAt !== null && endsAt < todayLocal()) throw new ValidationError("End date can't be in the past");
     input.ends_at = endsAt;
   }
   if ("status" in body) {
@@ -719,6 +802,12 @@ export function parseCampaignInput(
 }
 
 export async function readJsonObject(request: Request): Promise<Record<string, unknown>> {
+  // Requiring a JSON content type keeps cross-site form posts (which can't set it) from reaching
+  // cookie-authenticated writes, on top of the SameSite=Lax session cookie.
+  const contentType = request.headers.get("content-type") ?? "";
+  if (!/^application\/json\b/i.test(contentType.trim())) {
+    throw new ValidationError("Send the request body as JSON (Content-Type: application/json)");
+  }
   let body: unknown;
   try {
     body = await request.json();

@@ -91,20 +91,12 @@ export function CampaignPage() {
     retry: false,
   });
   const c = campaign.data;
-  const organization = useQuery({
-    queryKey: [`/api/organizations/${c?.organization_slug}`],
-    enabled: !!user && c?.status === "published",
-    queryFn: ({ signal }) =>
-      request<{ fundraising?: FundraisingProfile | null }>(
-        `/api/organizations/${encodeURIComponent(c!.organization_slug)}`,
-        { signal },
-      ),
-  });
-  const active =
-    c?.status === "published" &&
-    (!c.ends_at ||
-      c.ends_at.slice(0, 10) >= new Date().toISOString().slice(0, 10)) &&
-    (!user || !!organization.data?.fundraising);
+  const statusLabel =
+    c?.status === "closed"
+      ? "Ended"
+      : c?.status === "draft"
+        ? "Draft (only managers can see this)"
+        : null;
 
   return (
     <div className="give-ui give-page">
@@ -123,8 +115,8 @@ export function CampaignPage() {
           <p>
             <Link href={`/orgs/${c.organization_slug}`}>
               {c.organization_name}
-            </Link>{" "}
-            · {c.status}
+            </Link>
+            {statusLabel && <> · {statusLabel}</>}
           </p>
           <h1>{c.title}</h1>
           <p>{c.summary}</p>
@@ -136,7 +128,7 @@ export function CampaignPage() {
             raised={c.raised_cents}
             donors={c.donor_count}
           />
-          {active ? (
+          {c.can_donate ? (
             <DonateLink
               href={c.donate_href}
               slug={c.organization_slug}

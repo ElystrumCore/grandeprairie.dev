@@ -107,3 +107,10 @@
 .give-search {
   margin: 1rem 0;
 }
+
+/* Native date/number pickers follow the dark theme instead of rendering light-on-light. */
+.dark .give-ui input,
+.dark .give-ui select,
+.dark .give-ui textarea {
+  color-scheme: dark;
+}

@@ -1,4 +1,5 @@
 import type { Env } from "./env";
+import { campaignTextCompliant, isPublic, readMedia, type CampaignRow, type FundraisingRow } from "./fundraising";
 
 const SITE_URL = "https://grandeprairie.dev";
 const DEFAULT_IMAGE = `${SITE_URL}/images/hero-aurora.webp`;
@@ -261,6 +262,37 @@ async function dynamicSeoForPath(pathname: string, env: Env): Promise<SeoMeta | 
         url: org.website_url ?? `${SITE_URL}${pathname}`,
       },
     };
+  }
+
+  const campaignMatch = pathname.match(/^\/give\/(\d+)$/);
+  if (campaignMatch) {
+    try {
+      const campaign = await env.DB.prepare(
+        `SELECT c.*, o.name AS org_name FROM fundraising_campaigns c
+           JOIN organizations o ON o.id = c.organization_id WHERE c.id = ?`,
+      ).bind(Number(campaignMatch[1])).first<CampaignRow & { org_name: string }>();
+      const fundraising = campaign
+        ? await env.DB.prepare("SELECT * FROM org_fundraising WHERE organization_id = ?")
+          .bind(campaign.organization_id).first<FundraisingRow>()
+        : null;
+      if (!campaign || campaign.status === "draft" || !isPublic(fundraising) || !campaignTextCompliant(campaign, fundraising)) {
+        return null;
+      }
+      const cover = readMedia(campaign.cover_media);
+      const image = cover ? (cover.kind === "video" ? cover.poster_url : cover.url) : null;
+      return {
+        path: pathname,
+        title: `${campaign.title} | ${campaign.org_name} | GrandePrairie.dev`,
+        description: truncate(campaign.cover_line || campaign.summary, `Support ${campaign.org_name} in the Peace Region.`),
+        keywords: [campaign.title, campaign.org_name, "Grande Prairie fundraising", "Peace Region community"].join(", "),
+        pageType: "WebPage",
+        image: image ?? undefined,
+        noindex: campaign.status === "closed",
+      };
+    } catch (error) {
+      console.error("campaign SEO unavailable", error);
+      return null;
+    }
   }
 
   if (/^\/people\/\d+\/edit$/.test(pathname) || pathname === "/admin" || pathname.startsWith("/admin/")) {

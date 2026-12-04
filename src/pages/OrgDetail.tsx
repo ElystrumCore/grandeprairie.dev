@@ -6,8 +6,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 
 import { GivingPanel } from "@/fundraising/Public";
-import Editor from "@/fundraising/Editor";
+import { lazy, Suspense } from "react";
+import { useAuth } from "@/hooks/useAuth";
 import type { FundraisingProfile } from "@/fundraising/types";
+
+// Only signed-in visitors can manage fundraising, so keep the editor out of everyone else's download.
+const Editor = lazy(() => import("@/fundraising/Editor"));
 
 interface OrgMember {
   id: number;
@@ -50,6 +54,7 @@ const TYPE_BADGE_CLASSES: Record<string, string> = {
 };
 
 export default function OrgDetail() {
+  const { user } = useAuth();
   const params = useParams<{ slug: string }>();
 
   const { data: org, isLoading } = useQuery<OrgDetail>({
@@ -120,7 +125,11 @@ export default function OrgDetail() {
       </div>
 
       {org.fundraising && <GivingPanel profile={org.fundraising}/>}
-      <Editor key={org.slug} slug={org.slug}/>
+      {user && (
+        <Suspense fallback={null}>
+          <Editor key={org.slug} slug={org.slug}/>
+        </Suspense>
+      )}
 
       {/* Members */}
       {org.members.length > 0 && (

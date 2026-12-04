@@ -257,7 +257,7 @@ function ProfileForm({ state }: { state: Manage }) {
   );
 }
 
-function AdminForm({ state }: { state: Manage }) {
+function AdminForm({ state, onSaved }: { state: Manage; onSaved?: () => void }) {
   async function save(form: FormValues) {
     const status = field(form, "charity_status"),
       bn = field(form, "cra_business_number") || null;
@@ -267,7 +267,8 @@ function AdminForm({ state }: { state: Manage }) {
       throw new Error("Choose either verification or removal.");
     if (
       verify &&
-      (status !== "registered_charity" || !/^\d{9}RR\d{4}$/.test(bn ?? ""))
+      (status !== "registered_charity" ||
+        !/^\d{9}RR\d{4}$/.test((bn ?? "").replace(/\s+/g, "").toUpperCase()))
     )
       throw new Error(
         "Verification requires registered charity status and a CRA number such as 123456789RR0001.",
@@ -294,6 +295,7 @@ function AdminForm({ state }: { state: Manage }) {
       title="Site administrator settings"
       action="Save administrator settings"
       save={save}
+      afterSave={onSaved}
     >
       <label>
         <input type="checkbox" name="enabled" defaultChecked={state.enabled} />{" "}
@@ -483,6 +485,12 @@ function CampaignForm({
         <input key={urlRevision} type="url" maxLength={500} name="override" />
       </label>
       {campaign && (
+        <p className="give-note">
+          Donate button currently goes to:{" "}
+          {campaign.donation_url ?? "the organization’s default donation page"}
+        </p>
+      )}
+      {campaign && (
         <label>
           <input key={urlRevision} type="checkbox" name="clear_override" /> Use
           the organization’s default donation page
@@ -496,7 +504,10 @@ function CampaignForm({
           defaultValue={campaign?.status ?? "draft"}
         >
           <option value="draft">Draft</option>
-          <option disabled={!state.public} value="published">
+          <option
+            disabled={!state.public && campaign?.status !== "published"}
+            value="published"
+          >
             Published
           </option>
           {campaign && <option value="closed">Closed</option>}
@@ -581,6 +592,8 @@ function ExistingCampaign({
 export default function Editor({ slug }: { slug: string }) {
   const { user } = useAuth();
   const [selected, setSelected] = useState<number | null>(null);
+  // Forms that remount after saving (admin, new campaign) report success here instead.
+  const [notice, setNotice] = useState("");
   const manager = useQuery({
     queryKey: ["fundraising-manager", slug, user?.id],
     enabled: !!user,
@@ -619,6 +632,7 @@ export default function Editor({ slug }: { slug: string }) {
         </p>
       )}
       <p>{state.click_count_30d} donation-link clicks in the last 30 days.</p>
+      {notice && <p role="status">{notice}</p>}
       <ProfileForm state={state} />
       {state.viewer_is_admin && (
         <AdminForm
@@ -630,6 +644,7 @@ export default function Editor({ slug }: { slug: string }) {
             state.ab_cfa_registered,
           ].join("/")}
           state={state}
+          onSaved={() => setNotice("Administrator settings saved.")}
         />
       )}
       <label>
@@ -644,13 +659,20 @@ export default function Editor({ slug }: { slug: string }) {
           <option value="">New campaign</option>
           {state.campaigns.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.title} ({c.status})
+              {c.title} ({c.status}
+              {c.hidden_reason ? ", hidden: remove tax wording" : ""})
             </option>
           ))}
         </select>
       </label>
       {selected === null ? (
-        <CampaignForm state={state} onCreated={setSelected} />
+        <CampaignForm
+          state={state}
+          onCreated={(id) => {
+            setSelected(id);
+            setNotice("Campaign created.");
+          }}
+        />
       ) : (
         <ExistingCampaign
           key={selected}

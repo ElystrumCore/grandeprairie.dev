@@ -1,3 +1,12 @@
+import {
+  activeCampaignSql,
+  campaignTextCompliant,
+  isPublic,
+  PUBLIC_PROFILE_SQL,
+  type CampaignRow,
+  type FundraisingRow,
+} from "./lib/fundraising";
+
 interface Env {
   DB?: D1Database;
   SITE_URL?: string;
@@ -29,6 +38,7 @@ const SITEMAP_ROUTES: SitemapEntry[] = [
   { path: "/jobs", priority: "0.8", changefreq: "daily" },
   { path: "/groups", priority: "0.7", changefreq: "weekly" },
   { path: "/mentorship", priority: "0.8", changefreq: "weekly" },
+  { path: "/give", priority: "0.7", changefreq: "weekly" },
   { path: "/about", priority: "0.5", changefreq: "monthly" },
   { path: "/agency", priority: "0.5", changefreq: "monthly" },
 ];
@@ -99,6 +109,32 @@ async function fetchDynamicEntries(env: Env): Promise<SitemapEntry[]> {
     }
   } catch (error) {
     console.warn("Failed to build dynamic sitemap entries", error);
+  }
+
+  // Separate block: fundraising tables may not exist yet, and must not cost the other entries.
+  try {
+    const db = env.DB;
+    const { results: profiles } = await db.prepare(
+      `SELECT f.* FROM org_fundraising f WHERE ${PUBLIC_PROFILE_SQL}`,
+    ).all<FundraisingRow>();
+    const publicRows = new Map(profiles.filter((row) => isPublic(row)).map((row) => [row.organization_id, row]));
+    if (publicRows.size > 0) {
+      const { results: campaigns } = await db.prepare(
+        `SELECT c.* FROM fundraising_campaigns c WHERE ${activeCampaignSql()} ORDER BY c.updated_at DESC LIMIT 500`,
+      ).all<CampaignRow>();
+      for (const campaign of campaigns) {
+        const row = publicRows.get(campaign.organization_id);
+        if (!row || !campaignTextCompliant(campaign, row)) continue;
+        entries.push({
+          path: `/give/${campaign.id}`,
+          priority: "0.6",
+          changefreq: "weekly",
+          lastmod: dateOnly(campaign.updated_at),
+        });
+      }
+    }
+  } catch (error) {
+    console.warn("Failed to build fundraising sitemap entries", error);
   }
 
   return entries;

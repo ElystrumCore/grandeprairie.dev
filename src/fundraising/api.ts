@@ -56,15 +56,48 @@ export function cents(raw: string): number | null {
   return value;
 }
 
-// Mirrors the v1 checks for immediate feedback. The API validates every write.
-const RAFFLE_PATTERN =
-  /\b(raffles?|lotter(y|ies)|sweepstakes?)\b|\b50\s*\/\s*50\b|\bfifty[-\s]fifty\b|\bchance\s+to\s+win\b|\bprize\s+draws?\b|\bdraws?\b[^.!?\n]{0,40}\b(win|wins|winner|prizes?)\b|\b(win|winner|prizes?)\b[^.!?\n]{0,40}\bdraws?\b/i;
+// Mirrors the server's checks (functions/lib/fundraising.ts) for immediate feedback.
+// The API validates every write; keep these in sync with the server patterns.
+const RAFFLE_PATTERN = new RegExp(
+  [
+    String.raw`\braffl\w*`,
+    String.raw`\blotter(y|ies)\b`,
+    String.raw`\blotto\b`,
+    String.raw`\bsweepstakes?\b`,
+    String.raw`\bbingo\b`,
+    String.raw`\b50\s*[-/:]\s*50\b`,
+    String.raw`\bfifty\s*[-/:\s]\s*fifty\b`,
+    String.raw`\benter\s+(now\s+)?to\s+win\b`,
+    String.raw`\bchances?\s+(to|of|at)\s+win(ning)?\b`,
+    String.raw`\bprize\s+draw(s|ing|ings)?\b`,
+    String.raw`\bdraw(s|n|ing|ings)?\b[^.!?\n]{0,40}\b(win|wins|winner|winners|winning|prizes?)\b`,
+    String.raw`\b(win|wins|winner|winners|winning|prizes?)\b[^.!?\n]{0,40}\bdraw(s|n|ing|ings)?\b`,
+  ].join("|"),
+  "i",
+);
 
-const TAX_PATTERN =
-  /\btax[-\s]?(deductible|deductions?|receipts?|credits?)\b|\bcharitable\s+(tax\s+)?receipts?\b|\breceipts?\s+for\s+(income\s+)?tax\b/i;
+const TAX_PATTERN = new RegExp(
+  [
+    String.raw`\btax\s*-?\s*(deduct[ia]ble|deductions?|receipts?|credits?|exempt|free)\b`,
+    String.raw`\bdeduct[ia]ble\b`,
+    String.raw`\b(charitable|official|donation|cra|income\s+tax)\s+(tax\s+)?(donation\s+)?receipts?\b`,
+    String.raw`\breceipts?\s+for\s+(income\s+)?tax(es)?\b`,
+    String.raw`\bfor\s+tax\s+purposes\b`,
+  ].join("|"),
+  "i",
+);
+
+function normalizeForCompliance(value: string) {
+  return value
+    .normalize("NFKC")
+    .replace(/[\u00AD\u200B-\u200F\u2060\uFEFF]/g, "")
+    .replace(/[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g, "-")
+    .replace(/\s+/g, " ");
+}
 
 export function checkCopy(fields: string[], receiptEligible: boolean) {
-  for (const field of fields) {
+  for (const raw of fields) {
+    const field = normalizeForCompliance(raw);
     if (RAFFLE_PATTERN.test(field))
       throw new Error(
         "Remove raffle, lottery, or prize-draw wording before saving.",
@@ -84,11 +117,13 @@ export function donationUrl(raw: string) {
   } catch {
     throw new Error("Enter a valid HTTPS donation page URL.");
   }
-  const host = url.hostname.toLowerCase().replace(/\.$/, "");
+  const host = url.hostname.toLowerCase().replace(/\.+$/, "");
   if (
     url.protocol !== "https:" ||
     host === "grandeprairie.dev" ||
     host.endsWith(".grandeprairie.dev") ||
+    host === "grandeprairie-dev.pages.dev" ||
+    host.endsWith(".grandeprairie-dev.pages.dev") ||
     raw.length > 500
   )
     throw new Error(

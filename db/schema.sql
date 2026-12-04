@@ -787,7 +787,7 @@ CREATE TABLE IF NOT EXISTS fundraising_clicks (
 );
 
 CREATE INDEX IF NOT EXISTS idx_fundraising_campaigns_org
-  ON fundraising_campaigns(organization_id, status, updated_at DESC);
+  ON fundraising_campaigns(organization_id, status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_fundraising_progress_campaign
   ON fundraising_progress_updates(campaign_id, created_at DESC);
 
