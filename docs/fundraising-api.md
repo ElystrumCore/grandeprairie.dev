@@ -129,7 +129,7 @@ export interface FundraisingManageView {
   cra_business_number: string | null;
   ab_cfa_registered: boolean;    // Alberta Charitable Fund-raising Act registration (admin-set)
   receipt_eligible: boolean;
-  missing: string[];             // what blocks `public`: any of "enabled","donation_url","purpose","contact_email","charity_status"
+  missing: string[];             // what blocks `public`: any of "enabled","donation_url","purpose","contact_email","charity_status","remove_tax_wording"
   campaigns: FundraisingCampaignSummary[]; // all statuses
   click_count_30d: number;       // donate-redirect clicks, last 30 days (no personal data)
   viewer_is_admin: boolean;
@@ -246,6 +246,11 @@ These apply to `purpose`, `cost_context`, suggested-amount labels, campaign `tit
 2. **Tax-receipt wording is rejected unless `receipt_eligible`.** This covers `tax receipt`, `tax-deductible`, `tax deductible`, `charitable receipt`, `tax credit`, and `receipt for tax`.
 
 The UI should never add its own "tax-deductible" or "receipt" copy. Branch on `receipt_eligible`.
+
+If an admin clears charity verification after tax wording was saved, nothing is deleted. Instead the
+profile drops out of public view with `missing: ["remove_tax_wording"]`, and any campaign whose
+title, summary or story still has that wording stops being public (and its donate link falls back to
+the org link) until a manager edits it.
 
 ## UI expectations (suggested; Codex owns the design)
 

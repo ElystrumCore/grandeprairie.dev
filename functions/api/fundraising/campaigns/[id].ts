@@ -1,6 +1,7 @@
 import type { Env } from "../../../lib/env";
 import {
   badRequest,
+  campaignTextCompliant,
   canManageOrg,
   isPublic,
   isReceiptEligible,
@@ -28,7 +29,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ params, env, data }) =>
   if (!org) return new Response("Not found", { status: 404 });
   const row = await loadFundraisingRow(env, org.id);
 
-  const publiclyVisible = campaign.status !== "draft" && isPublic(row);
+  const publiclyVisible = campaign.status !== "draft" && isPublic(row) && campaignTextCompliant(campaign, row);
   if (!publiclyVisible && !(await canManageOrg(env, viewerProfileId(data), org.id))) {
     return new Response("Not found", { status: 404 });
   }

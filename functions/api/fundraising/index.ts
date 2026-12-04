@@ -1,6 +1,8 @@
 import type { Env } from "../../lib/env";
 import {
   ACTIVE_CAMPAIGN_SQL,
+  campaignTextCompliant,
+  isPublic,
   PUBLIC_PROFILE_SQL,
   serializePublicProfile,
   type CampaignRow,
@@ -21,7 +23,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     values.push(pattern, pattern, pattern);
   }
 
-  const { results: profiles } = await env.DB.prepare(
+  const { results: rows } = await env.DB.prepare(
     `SELECT f.*, o.id AS org_id, o.slug AS org_slug, o.name AS org_name
        FROM org_fundraising f
        JOIN organizations o ON o.id = f.organization_id
@@ -31,6 +33,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
                o.name ASC
       LIMIT 100`,
   ).bind(...values).all<ProfileJoinRow>();
+  const profiles = rows.filter((row) => isPublic(row));
   if (profiles.length === 0) return Response.json([]);
 
   const ids = profiles.map((profile) => profile.org_id);
@@ -43,6 +46,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   return Response.json(profiles.map((profile) => serializePublicProfile(
     { id: profile.org_id, slug: profile.org_slug, name: profile.org_name },
     profile,
-    campaigns.filter((campaign) => campaign.organization_id === profile.org_id).slice(0, 20),
+    campaigns
+      .filter((campaign) => campaign.organization_id === profile.org_id && campaignTextCompliant(campaign, profile))
+      .slice(0, 20),
   )));
 };

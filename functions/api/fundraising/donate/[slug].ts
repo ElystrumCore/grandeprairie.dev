@@ -1,5 +1,5 @@
 import type { Env } from "../../../lib/env";
-import { isPublic, loadCampaign, loadFundraisingRow, loadOrgBySlug } from "../../../lib/fundraising";
+import { campaignTextCompliant, isPublic, loadCampaign, loadFundraisingRow, loadOrgBySlug } from "../../../lib/fundraising";
 
 // GET /api/fundraising/donate/:slug[?campaign=<id>|?type=monthly]
 // Counts an anonymous click and redirects to the organization's own donation page.
@@ -28,6 +28,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ params, request, env, w
         && campaign.organization_id === org.id
         && campaign.status === "published"
         && (!campaign.ends_at || campaign.ends_at >= today)
+        && campaignTextCompliant(campaign, row)
       ) {
         campaignId = campaign.id;
         if (campaign.donation_url) destination = campaign.donation_url;

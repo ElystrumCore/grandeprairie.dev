@@ -90,6 +90,11 @@ const RAFFLE_PATTERN =
 const TAX_PATTERN =
   /\btax[-\s]?(deductible|deductions?|receipts?|credits?)\b|\bcharitable\s+(tax\s+)?receipts?\b|\breceipts?\s+for\s+(income\s+)?tax\b/i;
 
+/** True when stored text carries tax-receipt wording the org is no longer eligible to use. */
+export function hasStaleTaxWording(texts: Array<string | null | undefined>, receiptEligible: boolean): boolean {
+  return !receiptEligible && texts.some((text) => Boolean(text) && TAX_PATTERN.test(text!));
+}
+
 export function checkComplianceText(field: string, value: string | null | undefined, receiptEligible: boolean): void {
   if (!value) return;
   if (RAFFLE_PATTERN.test(value)) {
@@ -290,14 +295,24 @@ export function missingForPublic(row: FundraisingRow | null): string[] {
   if (!row?.purpose) missing.push("purpose");
   if (!row?.contact_email) missing.push("contact_email");
   if (!row || row.charity_status === "unknown") missing.push("charity_status");
+  // Wording saved while the org was a verified charity must not stay public after verification is cleared.
+  if (row && hasStaleTaxWording(
+    [row.purpose, row.cost_context, ...readSuggestedAmounts(row.suggested_amounts).map((amount) => amount.label)],
+    isReceiptEligible(row),
+  )) missing.push("remove_tax_wording");
   return missing;
+}
+
+/** A campaign is shown publicly only if its text is still compliant for the org's current status. */
+export function campaignTextCompliant(campaign: CampaignRow, row: FundraisingRow | null): boolean {
+  return !hasStaleTaxWording([campaign.title, campaign.summary, campaign.story], isReceiptEligible(row));
 }
 
 export function isPublic(row: FundraisingRow | null): row is FundraisingRow {
   return missingForPublic(row).length === 0;
 }
 
-/** SQL fragment matching isPublic() for a row aliased `f`. */
+/** SQL prefilter for public rows aliased `f`; callers must still apply isPublic() for the text check. */
 export const PUBLIC_PROFILE_SQL = `f.enabled = 1
   AND f.donation_url IS NOT NULL
   AND f.purpose IS NOT NULL
@@ -403,7 +418,7 @@ export async function loadPublicProfile(env: Env, org: OrgRow) {
       ORDER BY c.created_at DESC, c.id DESC
       LIMIT 20`,
   ).bind(org.id).all<CampaignRow>();
-  return serializePublicProfile(org, row, results);
+  return serializePublicProfile(org, row, results.filter((campaign) => campaignTextCompliant(campaign, row)));
 }
 
 export async function loadManageView(env: Env, org: OrgRow, profileId: number) {
