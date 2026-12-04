@@ -1,6 +1,7 @@
-# Fundraising API contract (v1)
+# Fundraising API contract (v1.1)
 
-Status: **v1 contract, backend implemented** on branch `feat/fundraising-backend` (Claude); 69 local end-to-end checks pass against `wrangler pages dev`.
+Status: **v1 implemented** on branch `feat/fundraising-backend` (Claude, PR #14); 80 local end-to-end checks pass against `wrangler pages dev`.
+**v1.1 (media fields, marked `v1.1` below) is contract only; the backend is not implemented yet.** Every v1.1 change is additive, so v1 clients keep working.
 Frontend: Codex. Change this file first if the contract has to move; both sides build to it.
 
 ## Why v1 is "link out", not on-site payments
@@ -54,6 +55,24 @@ export type DonationProvider =
 
 export type CharityStatus = "registered_charity" | "nonprofit" | "unknown";
 
+/** v1.1: an image or short video shown with a profile, scene or campaign. */
+export interface MediaAsset {
+  kind: "image" | "video";
+  url: string;                  // https; see "Media rules" for allowed formats
+  poster_url: string | null;    // image shown before/instead of a video. REQUIRED when kind = "video"
+  alt: string;                  // what the image or scene shows, 1..200 chars. Required, including for video
+  credit: string | null;        // e.g. "Photo: Partner Up Foundation" or "Footage: Pexels / J. Doe", <= 120
+  illustrative: boolean;        // true = stock/representative, NOT the actual people or dogs helped
+  captions_url: string | null;  // WebVTT (.vtt) for a video with speech; null for silent loops
+}
+
+/** v1.1: one beat of the storytelling sequence on an org profile. */
+export interface StoryScene {
+  media: MediaAsset;
+  heading: string;              // 1..80 chars, e.g. "Some days, the front door is the hardest part."
+  body: string | null;          // <= 280
+}
+
 export interface SuggestedAmount {
   amount_cents: number;      // 500..10_000_000
   label: string;             // outcome it pays for, <= 120 chars, e.g. "One week of training sessions"
@@ -77,6 +96,8 @@ export interface FundraisingProfile {
   receipt_eligible: boolean;     // true ONLY for admin-verified registered charities
   cra_business_number: string | null;   // only returned when receipt_eligible
   disclosure: string;            // server-built text: MUST be shown next to every donate button
+  hero_media: MediaAsset | null; // v1.1
+  scenes: StoryScene[];          // v1.1: 0..5, in display order
   campaigns: FundraisingCampaignSummary[]; // published, not ended; newest first
   updated_at: string;
 }
@@ -92,8 +113,10 @@ export interface FundraisingCampaignSummary {
   raised_updated_at: string | null;
   starts_at: string | null;
   ends_at: string | null;
-  status: "draft" | "published" | "closed";
+  status: "draft" | "published" | "closed"; // don't show "published" to visitors; "closed" may show as "Ended"
   donate_href: string;           // "/api/fundraising/donate/<slug>?campaign=<id>"
+  cover_media: MediaAsset | null; // v1.1: card image and campaign-page hero
+  cover_line: string | null;     // v1.1: one emotive line over the cover, <= 120
 }
 
 export interface FundraisingCampaign extends FundraisingCampaignSummary {
@@ -124,6 +147,8 @@ export interface FundraisingManageView {
   cost_context: string | null;
   contact_email: string | null;
   suggested_amounts: SuggestedAmount[];
+  hero_media: MediaAsset | null; // v1.1
+  scenes: StoryScene[];          // v1.1
   charity_status: CharityStatus;
   charity_verified_at: string | null;
   cra_business_number: string | null;
@@ -135,6 +160,30 @@ export interface FundraisingManageView {
   viewer_is_admin: boolean;
 }
 ```
+
+### Media rules (v1.1)
+
+The server checks these on every write and returns `400 { error }` on failure.
+
+- **No uploads in v1.1.** Media is given as an `https:` URL; an upload endpoint (Cloudflare R2) may come later. The URL must not contain a username or password, and must be at most 500 characters.
+- **Formats** are checked by the URL path's extension. A query string is allowed.
+  - `kind: "image"`, and every `poster_url`: `.jpg`, `.jpeg`, `.png`, `.webp`, `.avif`.
+  - `kind: "video"`: `.mp4` or `.webm`. Use a short muted loop, not a long film. HLS/Stream embeds aren't accepted yet.
+  - `captions_url`: `.vtt`, and only allowed on video.
+- **Video needs a `poster_url`.** It's what visitors with reduced motion, data saver or a failed load see.
+- **`alt` is required** on every asset (1–200 characters). For a video, describe the scene.
+- **Consent attestation.** Every write that sets or changes media must include `"media_consent_confirmed": true` in the request body: *"Everyone identifiable in this media has agreed to appear, and we have the right to use it."* Without it the write fails. The server records who confirmed it and when; that record isn't returned publicly.
+- **Honesty.** Set `illustrative: true` for stock or representative media. When it's true the UI shows an "Illustrative" label beside the credit. Stock or AI-generated people must never be presented as the people helped.
+- **Compliance text rules apply** to `alt`, `credit`, scene `heading` and `body`, and campaign `cover_line`.
+- **Limits:** `scenes` can have up to 5 entries; a profile has one `hero_media`; a campaign has one `cover_media`.
+
+**Front-end rules for media** (not enforced by the server):
+- Videos use `muted`, `loop`, `playsinline`, `preload="metadata"` and the `poster`. Off-screen videos are paused (IntersectionObserver).
+- With `prefers-reduced-motion: reduce` or Save-Data on, render the poster image and don't load the video.
+- Any moving video longer than 5 seconds gets a visible pause/play button (WCAG 2.2.2).
+- No autoplay audio. Load `captions_url` as a `<track kind="captions">`.
+- Images use `alt` and are lazy-loaded below the fold. Show `credit` when it's set.
+- Load media with `referrerpolicy="no-referrer"`, because it may be hosted on third-party domains.
 
 ### Self-reported totals
 
@@ -190,7 +239,15 @@ Body (all optional; omitted fields are kept, `null` clears):
   "purpose": "Helps Peace Country residents cover the cost of a qualified service dog.",
   "cost_context": "A qualified service dog can cost $20,000-$50,000.",
   "contact_email": "partnerupfdn@gmail.com",
-  "suggested_amounts": [{ "amount_cents": 2500, "label": "..." }]
+  "suggested_amounts": [{ "amount_cents": 2500, "label": "..." }],
+  "hero_media": { "kind": "video", "url": "https://.../hero.mp4", "poster_url": "https://.../hero.webp",
+                  "alt": "A golden retriever in harness waits by a frosted front door at dawn",
+                  "credit": "Footage: Partner Up Foundation", "illustrative": false, "captions_url": null },
+  "scenes": [{ "media": { "kind": "image", "url": "https://.../paws.webp", "poster_url": null,
+                          "alt": "Paws in fresh snow beside a harness", "credit": null,
+                          "illustrative": true, "captions_url": null },
+               "heading": "A trained service dog changes what's possible.", "body": null }],
+  "media_consent_confirmed": true
 }
 ```
 → `200 FundraisingManageView`.
@@ -202,21 +259,24 @@ Validation (`400 { error }`):
 - `purpose` is limited to 600 characters and `cost_context` to 300.
 - `suggested_amounts` takes 0 to 6 entries; each amount must be between 500 and 10,000,000 cents, with a label of 120 characters or fewer.
 - Compliance text rules apply (see below).
+- v1.1: `hero_media` (object or `null` to clear) and `scenes` (array replaces the whole list; `[]` clears) follow the media rules above. `media_consent_confirmed: true` is required whenever either field is set to something non-empty.
 
 #### `POST /api/organizations/:slug/fundraising/campaigns`
 Body:
 ```json
 { "title": "...", "summary": "...", "story": "...", "goal_cents": 2500000,
-  "donation_url": null, "starts_at": null, "ends_at": "2027-03-31", "status": "draft" }
+  "donation_url": null, "starts_at": null, "ends_at": "2027-03-31", "status": "draft",
+  "cover_media": null, "cover_line": null, "media_consent_confirmed": false }
 ```
 - `title` is required.
 - `status` is `draft` or `published`. Publishing requires the org profile to be `public`.
 - `donation_url` is an optional per-campaign override and follows the same rules as the profile URL.
 - `ends_at`, if given, must be today or later.
+- v1.1: `cover_media` follows the media rules, and needs `media_consent_confirmed: true` when it's non-null. `cover_line` is limited to 120 characters and the compliance text rules apply.
 → `201 FundraisingCampaign`.
 
 #### `PATCH /api/fundraising/campaigns/:id`
-Takes the same fields as create, all optional, plus `status: "closed"`. → `200 FundraisingCampaign`.
+Takes the same fields as create, all optional, plus `status: "closed"`, including v1.1's `cover_media` and `cover_line`. → `200 FundraisingCampaign`.
 
 #### `POST /api/fundraising/campaigns/:id/progress`
 Body: `{ "raised_cents": 1250000, "donor_count": 48, "note": "Thank you, mystery dinner guests!" }`
@@ -240,7 +300,7 @@ Body (all optional):
 
 ## Compliance text rules (server-enforced, mirror them in the UI)
 
-These apply to `purpose`, `cost_context`, suggested-amount labels, campaign `title`, `summary`, `story` and progress `note`. A violation returns `400 { error }` with a human-readable message, so show it inline.
+These apply to `purpose`, `cost_context`, suggested-amount labels, campaign `title`, `summary`, `story` and progress `note`, plus (v1.1) media `alt` and `credit`, scene `heading` and `body`, and campaign `cover_line`. A violation returns `400 { error }` with a human-readable message, so show it inline.
 
 1. **Raffle and lottery wording is always rejected.** Case-insensitive matches for `raffle`, `50/50`, `lottery`, `sweepstake`, `chance to win`, `prize draw`, or `draw` next to `win`/`prize`.
 2. **Tax-receipt wording is rejected unless `receipt_eligible`.** This covers `tax receipt`, `tax-deductible`, `tax deductible`, `charitable receipt`, `tax credit`, and `receipt for tax`.
@@ -250,7 +310,8 @@ The UI should never add its own "tax-deductible" or "receipt" copy. Branch on `r
 If an admin clears charity verification after tax wording was saved, nothing is deleted. Instead the
 profile drops out of public view with `missing: ["remove_tax_wording"]`, and any campaign whose
 title, summary or story still has that wording stops being public (and its donate link falls back to
-the org link) until a manager edits it.
+the org link) until a manager edits it. In v1.1 the same applies to media text: the profile's hero and
+scene text, and a campaign's `cover_line` and cover `alt` and `credit`.
 
 ## UI expectations (suggested; Codex owns the design)
 
@@ -260,6 +321,8 @@ the org link) until a manager edits it.
 - A manager editor on the org page when `GET /api/organizations/:slug/fundraising` returns 200. Use `missing[]` to show a setup checklist.
 - An admin panel with the fields from the admin PATCH, labelled with a link to the CRA List of Charities: https://apps.cra-arc.gc.ca/ebci/hacc/srch/pub/dsplyBscSrch
 - Suggested amounts don't pre-fill the provider's page in v1. Say "you'll choose your amount on <provider_label>".
+- v1.1: put the dramatic scene sequence (`hero_media` and `scenes`) on org profiles and campaign pages. Keep `/give` calm, with one `cover_media` per card. `AGENTS.md` asks the community platform for restraint; the full cinematic treatment belongs on an org's own microsite.
+- v1.1: drama should come from everyday obstacles and the relief a dog brings, not from pity. Show independence and the community showing up.
 
 ## What may still change
 
