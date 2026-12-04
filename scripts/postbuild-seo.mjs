@@ -15,6 +15,13 @@ const routes = [
     pageType: "WebPage",
   },
   {
+    path: "/give",
+    title: "Give locally | GrandePrairie.dev",
+    description: "Explore local organizations and their fundraising campaigns in the Peace Region.",
+    keywords: "Grande Prairie fundraising",
+    pageType: "CollectionPage",
+  },
+  {
     path: "/people",
     title: "People | Grande Prairie Developers, Builders, and Mentors",
     description:

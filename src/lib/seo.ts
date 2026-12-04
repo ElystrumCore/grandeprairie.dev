@@ -255,6 +255,10 @@ export function getSeoForPath(path: string): RouteSeo {
     };
   }
 
+  if (/^\/give(?:\/\d+)?$/.test(pathname)) {
+    return { path: pathname, title: pathname === "/give" ? "Give locally | GrandePrairie.dev" : "Fundraising campaign | GrandePrairie.dev", description: "Explore local organizations and their fundraising campaigns in the Peace Region.", keywords: ["Grande Prairie fundraising"], pageType: pathname === "/give" ? "CollectionPage" : "WebPage" };
+  }
+
   if (/^\/orgs\/[^/]+$/.test(pathname)) {
     return {
       path: pathname,

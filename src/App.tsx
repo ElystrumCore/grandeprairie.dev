@@ -28,6 +28,8 @@ const AIHub = lazy(() => import("@/pages/AIHub"));
 const Board = lazy(() => import("@/pages/Board"));
 const About = lazy(() => import("@/pages/About"));
 const Admin = lazy(() => import("@/pages/Admin"));
+const Give = lazy(() => import("@/pages/Give"));
+const CampaignPage = lazy(() => import("@/pages/Give").then(m => ({default: m.CampaignPage})));
 const Organizations = lazy(() => import("@/pages/Organizations"));
 const OrgDetail = lazy(() => import("@/pages/OrgDetail"));
 const Showcase = lazy(() => import("@/pages/Showcase"));
@@ -101,6 +103,8 @@ export function App() {
                   <Route path="/business" component={Business} />
                   <Route path="/ai-hub" component={AIHub} />
                   <Route path="/board" component={Board} />
+                  <Route path="/give/:id" component={CampaignPage} />
+                  <Route path="/give" component={Give} />
                   <Route path="/orgs/:slug" component={OrgDetail} />
                   <Route path="/orgs" component={Organizations} />
                   <Route path="/showcase" component={Showcase} />

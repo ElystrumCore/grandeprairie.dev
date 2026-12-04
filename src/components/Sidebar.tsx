@@ -102,6 +102,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: "Groups", href: "/groups", icon: Users },
       { label: "Mentorship", href: "/mentorship", icon: UserRoundSearch },
       { label: "Business", href: "/business", icon: Building2 },
+      { label: "Give", href: "/give", icon: Heart },
       { label: "Organizations", href: "/orgs", icon: Building2 },
       { label: "Showcase", href: "/showcase", icon: Sparkles },
       { label: "AI Hub", href: "/ai-hub", icon: Cpu },

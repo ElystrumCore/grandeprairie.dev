@@ -5,6 +5,10 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 
+import { GivingPanel } from "@/fundraising/Public";
+import Editor from "@/fundraising/Editor";
+import type { FundraisingProfile } from "@/fundraising/types";
+
 interface OrgMember {
   id: number;
   name: string;
@@ -33,6 +37,7 @@ interface OrgDetail {
   website_url: string | null;
   logo_url: string | null;
   location: string | null;
+  fundraising?: FundraisingProfile | null;
   members: OrgMember[];
   projects: OrgProject[];
 }
@@ -113,6 +118,9 @@ export default function OrgDetail() {
           )}
         </div>
       </div>
+
+      {org.fundraising && <GivingPanel profile={org.fundraising}/>}
+      <Editor key={org.slug} slug={org.slug}/>
 
       {/* Members */}
       {org.members.length > 0 && (
