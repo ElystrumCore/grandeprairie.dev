@@ -54,7 +54,7 @@ const TYPE_BADGE_CLASSES: Record<string, string> = {
 };
 
 export default function OrgDetail() {
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   const params = useParams<{ slug: string }>();
 
   const { data: org, isLoading } = useQuery<OrgDetail>({
@@ -125,7 +125,7 @@ export default function OrgDetail() {
       </div>
 
       {org.fundraising && <GivingPanel profile={org.fundraising}/>}
-      {user && (
+      {user && (isAdmin || org.members.some((m) => m.id === user.id)) && (
         <Suspense fallback={null}>
           <Editor key={org.slug} slug={org.slug}/>
         </Suspense>

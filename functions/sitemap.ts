@@ -120,7 +120,7 @@ async function fetchDynamicEntries(env: Env): Promise<SitemapEntry[]> {
     const publicRows = new Map(profiles.filter((row) => isPublic(row)).map((row) => [row.organization_id, row]));
     if (publicRows.size > 0) {
       const { results: campaigns } = await db.prepare(
-        `SELECT c.* FROM fundraising_campaigns c WHERE ${activeCampaignSql()} ORDER BY c.updated_at DESC LIMIT 500`,
+        `SELECT c.* FROM fundraising_campaigns c WHERE ${activeCampaignSql()} ORDER BY c.updated_at DESC LIMIT 5000`,
       ).all<CampaignRow>();
       for (const campaign of campaigns) {
         const row = publicRows.get(campaign.organization_id);

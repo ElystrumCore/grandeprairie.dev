@@ -65,13 +65,18 @@ const RAFFLE_PATTERN = new RegExp(
     String.raw`\blotto\b`,
     String.raw`\bsweepstakes?\b`,
     String.raw`\bbingo\b`,
-    String.raw`\b50\s*[-/:]\s*50\b`,
+    String.raw`\b50\s*[-/:\s]\s*50\b`,
     String.raw`\bfifty\s*[-/:\s]\s*fifty\b`,
-    String.raw`\benter\s+(now\s+)?to\s+win\b`,
-    String.raw`\bchances?\s+(to|of|at)\s+win(ning)?\b`,
+    String.raw`\benter(ed)?\s+(now\s+)?(in)?to\s+win\b`,
+    String.raw`\bentered\s+(in)?to\s+(a|the)\s+draw\b`,
+    String.raw`\byou\s+could\s+win\b`,
+    String.raw`\bdoor\s+prizes?\b`,
+    String.raw`\bentr(y|ies)\b[^.!?\n]{0,30}\b(draw|prizes?)\b`,
+    String.raw`\bchances?\s+to\s+win\b`,
     String.raw`\bprize\s+draw(s|ing|ings)?\b`,
-    String.raw`\bdraw(s|n|ing|ings)?\b[^.!?\n]{0,40}\b(win|wins|winner|winners|winning|prizes?)\b`,
-    String.raw`\b(win|wins|winner|winners|winning|prizes?)\b[^.!?\n]{0,40}\bdraw(s|n|ing|ings)?\b`,
+    // "winning" is left out on purpose: "award-winning" and "a winning team" are ordinary copy.
+    String.raw`\bdraw(s|n|ing|ings)?\b[^.!?\n]{0,40}\b(win|wins|winner|winners|prizes?)\b`,
+    String.raw`\b(win|wins|winner|winners|prizes?)\b[^.!?\n]{0,40}\bdraw(s|n|ing|ings)?\b`,
   ].join("|"),
   "i",
 );
@@ -79,9 +84,14 @@ const RAFFLE_PATTERN = new RegExp(
 const TAX_PATTERN = new RegExp(
   [
     String.raw`\btax\s*-?\s*(deduct[ia]ble|deductions?|receipts?|credits?|exempt|free)\b`,
-    String.raw`\bdeduct[ia]ble\b`,
+    // Not a bare "deductible": an insurance deductible is ordinary copy.
+    String.raw`\b(fully|100\s*%|completely|totally)\s+deduct[ia]ble\b`,
+    String.raw`\bdeduct[ia]ble\s+(gifts?|donations?|contributions?)\b`,
+    String.raw`\bdeduct\s+(it|this|them|your\s+(gift|donation))\b[^.!?\n]{0,20}\btax`,
+    String.raw`\breceiptable\b`,
     String.raw`\b(charitable|official|donation|cra|income\s+tax)\s+(tax\s+)?(donation\s+)?receipts?\b`,
-    String.raw`\breceipts?\s+for\s+(income\s+)?tax(es)?\b`,
+    String.raw`\breceipts?\s+for\s+(your\s+)?(income\s+)?tax(es)?\b`,
+    String.raw`\bclaim\b[^.!?\n]{0,30}\bon\s+your\s+(income\s+)?tax(es)?\b`,
     String.raw`\bfor\s+tax\s+purposes\b`,
   ].join("|"),
   "i",
@@ -130,6 +140,18 @@ export function donationUrl(raw: string) {
       "Use the organization’s external HTTPS donation page (500 characters maximum).",
     );
   return raw;
+}
+
+const LOCAL_DATE = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Edmonton",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+/** Today's Grande Prairie calendar date, YYYY-MM-DD. Campaign dates are local dates (see contract). */
+export function todayLocal() {
+  return LOCAL_DATE.format(new Date());
 }
 
 export function displayDate(value: string) {

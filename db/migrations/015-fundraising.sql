@@ -17,6 +17,9 @@ CREATE TABLE IF NOT EXISTS org_fundraising (
   scenes TEXT NOT NULL DEFAULT '[]',
   media_consent_by INTEGER REFERENCES profiles(id) ON DELETE SET NULL,
   media_consent_at TEXT,
+  supporters TEXT NOT NULL DEFAULT '[]',
+  supporters_consent_by INTEGER REFERENCES profiles(id) ON DELETE SET NULL,
+  supporters_consent_at TEXT,
   charity_status TEXT NOT NULL DEFAULT 'unknown' CHECK (
     charity_status IN ('registered_charity', 'nonprofit', 'unknown')
   ),

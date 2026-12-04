@@ -4,10 +4,18 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+if curl -fs -o /dev/null http://127.0.0.1:8788/ 2>/dev/null; then
+  echo "Port 8788 is already in use; stop that server first." >&2
+  exit 1
+fi
+
 STATE="$(mktemp -d)"
 SERVER=""
 cleanup() {
-  if [[ -n "$SERVER" ]]; then kill "$SERVER" 2>/dev/null || true; fi
+  if [[ -n "$SERVER" ]]; then
+    kill "$SERVER" 2>/dev/null || true
+    wait "$SERVER" 2>/dev/null || true
+  fi
   rm -rf "$STATE"
 }
 trap cleanup EXIT
@@ -28,7 +36,8 @@ for session in admin:1:true member:2:false stranger:3:false; do
     "session:$name" "{\"profileId\":$id,\"isAdmin\":$admin}" >/dev/null
 done
 
-npx wrangler pages dev dist --port 8788 --ip 127.0.0.1 --persist-to "$STATE" \
+# Run wrangler directly (not through npx) so the cleanup trap signals the real server process.
+./node_modules/.bin/wrangler pages dev dist --port 8788 --ip 127.0.0.1 --persist-to "$STATE" \
   --compatibility-date=2024-12-01 >"$STATE/dev.log" 2>&1 &
 SERVER=$!
 

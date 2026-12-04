@@ -1,5 +1,5 @@
 import type { Env } from "./env";
-import { campaignTextCompliant, isPublic, readMedia, type CampaignRow, type FundraisingRow } from "./fundraising";
+import { campaignTextCompliant, isCampaignActive, isPublic, readMedia, type CampaignRow, type FundraisingRow } from "./fundraising";
 
 const SITE_URL = "https://grandeprairie.dev";
 const DEFAULT_IMAGE = `${SITE_URL}/images/hero-aurora.webp`;
@@ -91,10 +91,11 @@ function routeJsonLd(meta: SeoMeta): JsonLdObject {
   };
 }
 
+// Replacement functions, not strings: user text such as "$&" must not expand as a replace pattern.
 function replaceOrInsert(html: string, selector: RegExp, tag: string) {
-  const updated = html.replace(selector, tag);
+  const updated = html.replace(selector, () => tag);
   if (updated !== html) return updated;
-  return html.replace("</head>", `    ${tag}\n  </head>`);
+  return html.replace("</head>", () => `    ${tag}\n  </head>`);
 }
 
 function metaRegex(attribute: "name" | "property", value: string) {
@@ -105,7 +106,7 @@ function applyHtmlSeo(html: string, meta: SeoMeta) {
   const canonical = canonicalFor(meta);
   const image = meta.image ?? DEFAULT_IMAGE;
   const robots = meta.noindex ? "noindex, nofollow" : "index, follow, max-image-preview:large";
-  let next = html.replace(/<title>[\s\S]*?<\/title>/, `<title>${escapeAttribute(meta.title)}</title>`);
+  let next = html.replace(/<title>[\s\S]*?<\/title>/, () => `<title>${escapeAttribute(meta.title)}</title>`);
 
   const tags: Array<["name" | "property", string, string]> = [
     ["name", "description", `<meta name="description" content="${escapeAttribute(meta.description)}" />`],
@@ -134,9 +135,9 @@ function applyHtmlSeo(html: string, meta: SeoMeta) {
 
   const routeScript = `<script id="route-json-ld" type="application/ld+json">${safeJson(routeJsonLd(meta))}</script>`;
   if (next.includes('id="route-json-ld"')) {
-    return next.replace(/<script id="route-json-ld" type="application\/ld\+json">[\s\S]*?<\/script>/, routeScript);
+    return next.replace(/<script id="route-json-ld" type="application\/ld\+json">[\s\S]*?<\/script>/, () => routeScript);
   }
-  return next.replace("</head>", `    ${routeScript}\n  </head>`);
+  return next.replace("</head>", () => `    ${routeScript}\n  </head>`);
 }
 
 async function dynamicSeoForPath(pathname: string, env: Env): Promise<SeoMeta | null> {
@@ -276,7 +277,14 @@ async function dynamicSeoForPath(pathname: string, env: Env): Promise<SeoMeta | 
           .bind(campaign.organization_id).first<FundraisingRow>()
         : null;
       if (!campaign || campaign.status === "draft" || !isPublic(fundraising) || !campaignTextCompliant(campaign, fundraising)) {
-        return null;
+        // Unknown, draft or hidden campaign: keep it out of search results without revealing anything.
+        return {
+          path: pathname,
+          title: "Campaign | GrandePrairie.dev",
+          description: "Fundraising campaigns from organizations in the Peace Region.",
+          keywords: "Grande Prairie fundraising",
+          noindex: true,
+        };
       }
       const cover = readMedia(campaign.cover_media);
       const image = cover ? (cover.kind === "video" ? cover.poster_url : cover.url) : null;
@@ -287,7 +295,7 @@ async function dynamicSeoForPath(pathname: string, env: Env): Promise<SeoMeta | 
         keywords: [campaign.title, campaign.org_name, "Grande Prairie fundraising", "Peace Region community"].join(", "),
         pageType: "WebPage",
         image: image ?? undefined,
-        noindex: campaign.status === "closed",
+        noindex: !isCampaignActive(campaign),
       };
     } catch (error) {
       console.error("campaign SEO unavailable", error);

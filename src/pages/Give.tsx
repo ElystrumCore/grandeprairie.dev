@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useParams } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { DonateLink, Reported } from "@/fundraising/Public";
-import { dollars, FundraisingError, request } from "@/fundraising/api";
+import { dollars, FundraisingError, request, todayLocal } from "@/fundraising/api";
 import type {
   FundraisingCampaign,
   FundraisingProfile,
@@ -91,11 +91,13 @@ export function CampaignPage() {
     retry: false,
   });
   const c = campaign.data;
+  const ended =
+    c?.status === "closed" || (!!c?.ends_at && c.ends_at.slice(0, 10) < todayLocal());
   const statusLabel =
-    c?.status === "closed"
-      ? "Ended"
-      : c?.status === "draft"
-        ? "Draft (only managers can see this)"
+    c?.status === "draft"
+      ? "Draft (only managers can see this)"
+      : ended
+        ? "Ended"
         : null;
 
   return (

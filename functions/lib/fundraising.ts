@@ -30,6 +30,15 @@ export interface StoryScene {
   body: string | null;
 }
 
+export type SupporterTier = "presenting" | "sponsor" | "supporter";
+
+export interface Supporter {
+  name: string;
+  tier: SupporterTier;
+  recognition: string | null;
+  url: string | null;
+}
+
 export interface OrgRow {
   id: number;
   slug: string;
@@ -49,6 +58,9 @@ export interface FundraisingRow {
   scenes: string;
   media_consent_by: number | null;
   media_consent_at: string | null;
+  supporters: string;
+  supporters_consent_by: number | null;
+  supporters_consent_at: string | null;
   charity_status: CharityStatus;
   cra_business_number: string | null;
   charity_verified_at: string | null;
@@ -96,6 +108,10 @@ export const LIMITS = {
   sceneBody: 280,
   scenesMax: 5,
   coverLine: 120,
+  supporterName: 80,
+  supporterRecognition: 60,
+  supporterUrl: 300,
+  supportersMax: 150,
 } as const;
 
 export class ValidationError extends Error {}
@@ -121,13 +137,18 @@ const RAFFLE_PATTERN = new RegExp(
     String.raw`\blotto\b`,
     String.raw`\bsweepstakes?\b`,
     String.raw`\bbingo\b`,
-    String.raw`\b50\s*[-/:]\s*50\b`,
+    String.raw`\b50\s*[-/:\s]\s*50\b`,
     String.raw`\bfifty\s*[-/:\s]\s*fifty\b`,
-    String.raw`\benter\s+(now\s+)?to\s+win\b`,
-    String.raw`\bchances?\s+(to|of|at)\s+win(ning)?\b`,
+    String.raw`\benter(ed)?\s+(now\s+)?(in)?to\s+win\b`,
+    String.raw`\bentered\s+(in)?to\s+(a|the)\s+draw\b`,
+    String.raw`\byou\s+could\s+win\b`,
+    String.raw`\bdoor\s+prizes?\b`,
+    String.raw`\bentr(y|ies)\b[^.!?\n]{0,30}\b(draw|prizes?)\b`,
+    String.raw`\bchances?\s+to\s+win\b`,
     String.raw`\bprize\s+draw(s|ing|ings)?\b`,
-    String.raw`\bdraw(s|n|ing|ings)?\b[^.!?\n]{0,40}\b(win|wins|winner|winners|winning|prizes?)\b`,
-    String.raw`\b(win|wins|winner|winners|winning|prizes?)\b[^.!?\n]{0,40}\bdraw(s|n|ing|ings)?\b`,
+    // "winning" is left out on purpose: "award-winning" and "a winning team" are ordinary copy.
+    String.raw`\bdraw(s|n|ing|ings)?\b[^.!?\n]{0,40}\b(win|wins|winner|winners|prizes?)\b`,
+    String.raw`\b(win|wins|winner|winners|prizes?)\b[^.!?\n]{0,40}\bdraw(s|n|ing|ings)?\b`,
   ].join("|"),
   "i",
 );
@@ -135,9 +156,14 @@ const RAFFLE_PATTERN = new RegExp(
 const TAX_PATTERN = new RegExp(
   [
     String.raw`\btax\s*-?\s*(deduct[ia]ble|deductions?|receipts?|credits?|exempt|free)\b`,
-    String.raw`\bdeduct[ia]ble\b`,
+    // Not a bare "deductible": an insurance deductible is ordinary copy.
+    String.raw`\b(fully|100\s*%|completely|totally)\s+deduct[ia]ble\b`,
+    String.raw`\bdeduct[ia]ble\s+(gifts?|donations?|contributions?)\b`,
+    String.raw`\bdeduct\s+(it|this|them|your\s+(gift|donation))\b[^.!?\n]{0,20}\btax`,
+    String.raw`\breceiptable\b`,
     String.raw`\b(charitable|official|donation|cra|income\s+tax)\s+(tax\s+)?(donation\s+)?receipts?\b`,
-    String.raw`\breceipts?\s+for\s+(income\s+)?tax(es)?\b`,
+    String.raw`\breceipts?\s+for\s+(your\s+)?(income\s+)?tax(es)?\b`,
+    String.raw`\bclaim\b[^.!?\n]{0,30}\bon\s+your\s+(income\s+)?tax(es)?\b`,
     String.raw`\bfor\s+tax\s+purposes\b`,
   ].join("|"),
   "i",
@@ -402,6 +428,71 @@ export function readScenes(stored: string | null | undefined): StoryScene[] {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Supporters: the org's public thank-you list (sponsors, businesses, people)
+// ---------------------------------------------------------------------------
+
+const SUPPORTER_TIERS: SupporterTier[] = ["presenting", "sponsor", "supporter"];
+
+export function parseSupporters(raw: unknown, receiptEligible: boolean): Supporter[] {
+  if (raw === null) return [];
+  if (!Array.isArray(raw)) throw new ValidationError("Supporters must be a list");
+  if (raw.length > LIMITS.supportersMax) throw new ValidationError(`At most ${LIMITS.supportersMax} supporters`);
+  const seen = new Set<string>();
+  return raw.map((entry, index) => {
+    const label = `Supporter ${index + 1}`;
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw new ValidationError(`${label} must be an object`);
+    const item = entry as Record<string, unknown>;
+    const name = optionalMediaText(item.name, `${label} name`, LIMITS.supporterName, true)!;
+    const key = name.toLowerCase();
+    if (seen.has(key)) throw new ValidationError(`${label}: "${name}" is listed twice`);
+    seen.add(key);
+    const tier = item.tier ?? "supporter";
+    if (typeof tier !== "string" || !SUPPORTER_TIERS.includes(tier as SupporterTier)) {
+      throw new ValidationError(`${label}: tier must be presenting, sponsor or supporter`);
+    }
+    const recognition = optionalMediaText(item.recognition, `${label} recognition`, LIMITS.supporterRecognition, false);
+    let url: string | null = null;
+    if (item.url !== undefined && item.url !== null && item.url !== "") {
+      if (typeof item.url !== "string" || item.url.trim().length > LIMITS.supporterUrl) {
+        throw new ValidationError(`${label} link must be text of ${LIMITS.supporterUrl} characters or fewer`);
+      }
+      let parsed: URL;
+      try {
+        parsed = new URL(item.url.trim());
+      } catch {
+        throw new ValidationError(`${label} link is not a valid URL`);
+      }
+      if (parsed.protocol !== "https:") throw new ValidationError(`${label} link must start with https://`);
+      if (parsed.username || parsed.password) throw new ValidationError(`${label} link must not contain a username or password`);
+      url = parsed.toString();
+    }
+    checkComplianceText(`${label} name`, name, receiptEligible);
+    checkComplianceText(`${label} recognition`, recognition, receiptEligible);
+    return { name, tier: tier as SupporterTier, recognition, url };
+  });
+}
+
+export function readSupporters(stored: string | null | undefined): Supporter[] {
+  try {
+    const parsed = JSON.parse(stored ?? "[]");
+    if (!Array.isArray(parsed)) return [];
+    // Presenting first, then sponsors, then supporters; the org's order within each tier.
+    return SUPPORTER_TIERS.flatMap((tier) => parsed.filter((supporter: Supporter) => supporter?.tier === tier));
+  } catch {
+    return [];
+  }
+}
+
+/** Writes that set a non-empty supporters list must carry the naming-consent attestation. */
+export function requireSupportersConsent(body: Record<string, unknown>): void {
+  if (body.supporters_consent_confirmed !== true) {
+    throw new ValidationError(
+      "Confirm that everyone on the supporters list has agreed to be thanked publicly by name (supporters_consent_confirmed).",
+    );
+  }
+}
+
 function mediaTexts(media: MediaAsset | null): Array<string | null> {
   return media ? [media.alt, media.credit] : [];
 }
@@ -509,6 +600,7 @@ export function missingForPublic(row: FundraisingRow | null): string[] {
       ...readSuggestedAmounts(row.suggested_amounts).map((amount) => amount.label),
       ...mediaTexts(readMedia(row.hero_media)),
       ...readScenes(row.scenes).flatMap((scene) => [scene.heading, scene.body, ...mediaTexts(scene.media)]),
+      ...readSupporters(row.supporters).flatMap((supporter) => [supporter.name, supporter.recognition]),
     ],
     isReceiptEligible(row),
   )) missing.push("remove_tax_wording");
@@ -644,6 +736,7 @@ export function serializePublicProfile(org: OrgRow, row: FundraisingRow, campaig
     disclosure: buildDisclosure(org.name, row),
     hero_media: readMedia(row.hero_media),
     scenes: readScenes(row.scenes),
+    supporters: readSupporters(row.supporters),
     campaigns: campaigns.map((campaign) => serializeCampaignSummary(org.slug, campaign)),
     updated_at: row.updated_at,
   };
@@ -690,6 +783,7 @@ export async function loadManageView(env: Env, org: OrgRow, viewerIsAdmin: boole
     suggested_amounts: readSuggestedAmounts(row?.suggested_amounts),
     hero_media: readMedia(row?.hero_media),
     scenes: readScenes(row?.scenes),
+    supporters: readSupporters(row?.supporters),
     charity_status: row?.charity_status ?? "unknown",
     charity_verified_at: row?.charity_verified_at ?? null,
     cra_business_number: row?.cra_business_number ?? null,
@@ -719,7 +813,8 @@ export async function loadCampaignDetail(env: Env, campaign: CampaignRow, org: O
   const fallbackRow = row ?? ({
     organization_id: org.id, enabled: 0, donation_url: null, monthly_donation_url: null, purpose: null,
     cost_context: null, contact_email: null, suggested_amounts: "[]", hero_media: null, scenes: "[]",
-    media_consent_by: null, media_consent_at: null, charity_status: "unknown",
+    media_consent_by: null, media_consent_at: null, supporters: "[]", supporters_consent_by: null,
+    supporters_consent_at: null, charity_status: "unknown",
     cra_business_number: null, charity_verified_at: null, ab_cfa_registered: 0, updated_at: "",
   } satisfies FundraisingRow);
   return {

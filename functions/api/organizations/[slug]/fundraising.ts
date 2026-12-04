@@ -14,8 +14,10 @@ import {
   parseMediaAsset,
   parseScenes,
   parseSuggestedAmounts,
+  parseSupporters,
   readJsonObject,
   requireMediaConsent,
+  requireSupportersConsent,
   sqliteNow,
   ValidationError,
   viewerProfileId,
@@ -78,6 +80,15 @@ export const onRequestPut: PagesFunction<Env> = async ({ params, env, data, requ
       requireMediaConsent(body);
       fields.media_consent_by = profileId;
       fields.media_consent_at = sqliteNow();
+    }
+    if ("supporters" in body) {
+      const supporters = parseSupporters(body.supporters, receiptEligible);
+      fields.supporters = JSON.stringify(supporters);
+      if (supporters.length > 0) {
+        requireSupportersConsent(body);
+        fields.supporters_consent_by = profileId;
+        fields.supporters_consent_at = sqliteNow();
+      }
     }
     if (Object.keys(fields).length === 0) throw new ValidationError("No valid fields to update");
 

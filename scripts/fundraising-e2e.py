@@ -321,7 +321,7 @@ s, _ = raw_call("POST", f"/api/organizations/{SLUG}/fundraising/campaigns", "tit
 check("form-encoded campaign create rejected", s == 400, s)
 
 for text in ["Buy a 50-50 ticket", "Raffling off a quad", "Prize drawing at the dinner", "Enter to win a truck",
-             "r​affle tickets", "50‑50 draw", "chances of winning big", "Lotto night", "Bingo fundraiser"]:
+             "r​affle tickets", "50‑50 draw", "chance to win big", "Lotto night", "Bingo fundraiser"]:
     s, d, _ = call("PUT", f"/api/organizations/{SLUG}/fundraising", {"purpose": text}, who="member")
     check(f"raffle variant rejected: {text!r}", s == 400, (s, d))
 for text in ["Your gift is fully deductible", "Get an official donation receipt", "tax‑deductible gifts",
@@ -420,6 +420,68 @@ conn = http.client.HTTPConnection(HOST, PORT, timeout=15); conn.request("GET", f
 check("draft campaign page gets no campaign SEO", "NWP drive" not in html, "")
 conn = http.client.HTTPConnection(HOST, PORT, timeout=15); conn.request("GET", "/sitemap.xml"); r = conn.getresponse(); xml = r.read().decode()
 check("sitemap lists /give and public campaign", "/give</loc>" in xml and f"/give/{ocid}</loc>" in xml and f"/give/{nwp_cid}</loc>" not in xml, xml[-400:])
+
+# re-review fixes: precision corpus, story-only stale wording in directory, SEO escaping
+LEGIT = ["We draw on volunteers from across the Peace Country.", "Our award-winning trainers prepare every dog.",
+         "A winning team draws a crowd every spring.", "Your insurance deductible won't cover a service dog.",
+         "You'll get a payment receipt by email from Stripe.", "Chances are you know someone who could use a service dog.",
+         "We hope to win a community grant this year.", "Entry is free; everyone welcome."]
+for text in LEGIT:
+    s, d, _ = call("PUT", f"/api/organizations/{SLUG}/fundraising", {"purpose": text}, who="member")
+    check(f"legitimate copy allowed: {text[:40]!r}", s == 200, (s, d))
+for text in ["50 50 draw tonight", "Entered to win a quad", "Every ticket is entered into a draw", "You could win a weekend away",
+             "Door prizes all night"]:
+    s, d, _ = call("PUT", f"/api/organizations/{SLUG}/fundraising", {"purpose": text}, who="member")
+    check(f"raffle variant rejected: {text!r}", s == 400, (s, d))
+for text in ["Receipt for your taxes", "Claim your gift on your taxes", "Gifts are receiptable", "deductible donations welcome"]:
+    s, d, _ = call("PUT", f"/api/organizations/{SLUG}/fundraising", {"purpose": text}, who="member")
+    check(f"tax variant rejected: {text!r}", s == 400, (s, d))
+call("PUT", f"/api/organizations/{SLUG}/fundraising", {"purpose": profile["purpose"]}, who="member")
+
+call("PATCH", f"/api/admin/organizations/{org_id}/fundraising", {"charity_status": "registered_charity", "cra_business_number": "123456789RR0001", "charity_verified": True}, who="admin")
+s, d, _ = call("POST", f"/api/organizations/{SLUG}/fundraising/campaigns", {"title": "Story-only wording", "story": "Tax receipts issued for gifts over $20.", "status": "published"}, who="member")
+story_cid = d.get("id")
+check("charity campaign with receipt wording in story", s == 201, d)
+call("PATCH", f"/api/admin/organizations/{org_id}/fundraising", {"charity_status": "nonprofit"}, who="admin")
+s, d, _ = call("GET", "/api/fundraising")
+listed = [c["id"] for p in d for c in p["campaigns"]]
+check("story-only stale wording hides campaign from directory", story_cid not in listed and ocid in listed, listed)
+
+s, d, _ = call("POST", f"/api/organizations/{SLUG}/fundraising/campaigns", {"title": "Fund $& more $' end", "summary": "Pattern $` test", "status": "published"}, who="member")
+seo_cid = d.get("id")
+conn = http.client.HTTPConnection(HOST, PORT, timeout=15); conn.request("GET", f"/give/{seo_cid}"); r = conn.getresponse(); html = r.read().decode()
+check("SEO keeps $& sequences literal", "<title>Fund $&amp; more $&#39; end" in html or "<title>Fund $&amp; more $' end" in html, html[html.find("<title>"):html.find("<title>") + 80])
+check("SEO page not duplicated by pattern expansion", html.count("<title>") == 1 and html.count("</head>") == 1, (html.count("<title>"), html.count("</head>")))
+conn = http.client.HTTPConnection(HOST, PORT, timeout=15); conn.request("GET", f"/give/{nwp_cid}"); r = conn.getresponse(); html = r.read().decode()
+check("draft campaign page is noindex", 'content="noindex, nofollow"' in html, "")
+
+# v1.2 supporters
+SUP = [{"name": "Ember Steakhouse", "tier": "sponsor"},
+       {"name": "Woody Creek Homes", "tier": "presenting", "recognition": "Presenting sponsor", "url": "https://example.org/woody"},
+       {"name": "Owlstone Bakery"},
+       {"name": "Reward Oilfield Services", "tier": "sponsor", "recognition": "Mystery game sponsor"}]
+s, d, _ = call("PUT", f"/api/organizations/{SLUG}/fundraising", {"supporters": SUP}, who="member")
+check("supporters require naming consent", s == 400 and "supporters_consent_confirmed" in d.get("error", ""), d)
+s, d, _ = call("PUT", f"/api/organizations/{SLUG}/fundraising", {"supporters": SUP + [{"name": "ember steakhouse"}], "supporters_consent_confirmed": True}, who="member")
+check("duplicate supporter rejected", s == 400, d)
+s, d, _ = call("PUT", f"/api/organizations/{SLUG}/fundraising", {"supporters": [{"name": "X", "tier": "gold"}], "supporters_consent_confirmed": True}, who="member")
+check("unknown supporter tier rejected", s == 400, d)
+s, d, _ = call("PUT", f"/api/organizations/{SLUG}/fundraising", {"supporters": [{"name": "X", "url": "http://x.org"}], "supporters_consent_confirmed": True}, who="member")
+check("supporter link must be https", s == 400, d)
+s, d, _ = call("PUT", f"/api/organizations/{SLUG}/fundraising", {"supporters": [{"name": "X", "recognition": "Raffle sponsor"}], "supporters_consent_confirmed": True}, who="member")
+check("supporter recognition raffle wording rejected", s == 400, d)
+s, d, _ = call("PUT", f"/api/organizations/{SLUG}/fundraising", {"supporters": [{"name": ""}], "supporters_consent_confirmed": True}, who="member")
+check("supporter name required", s == 400, d)
+s, d, _ = call("PUT", f"/api/organizations/{SLUG}/fundraising", {"supporters": SUP, "supporters_consent_confirmed": True}, who="member")
+check("supporters saved", s == 200 and len(d["supporters"]) == 4, d)
+s, d, _ = call("GET", f"/api/organizations/{SLUG}")
+sup = d["fundraising"]["supporters"]
+check("supporters grouped presenting > sponsor > supporter, order kept", [x["name"] for x in sup] == ["Woody Creek Homes", "Ember Steakhouse", "Reward Oilfield Services", "Owlstone Bakery"], [x["name"] for x in sup])
+check("supporter defaults (tier supporter, nulls)", sup[3] == {"name": "Owlstone Bakery", "tier": "supporter", "recognition": None, "url": None}, sup[3])
+check("supporters consent record not public", "supporters_consent" not in json.dumps(d), "")
+s, d, _ = call("PUT", f"/api/organizations/{SLUG}/fundraising", {"supporters": []}, who="member")
+check("clearing supporters needs no consent", s == 200 and d["supporters"] == [], d)
+call("PUT", f"/api/organizations/{SLUG}/fundraising", {"supporters": SUP, "supporters_consent_confirmed": True}, who="member")
 
 # admin member removal
 s, d, _ = call("DELETE", f"/api/admin/organizations/{org_id}/members", {"profile_id": 2}, who="member")

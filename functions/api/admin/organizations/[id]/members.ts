@@ -55,16 +55,18 @@ export const onRequestDelete: PagesFunction<Env> = async ({ params, env, request
   const profileId = Number(body.profile_id);
   if (!Number.isInteger(profileId) || profileId <= 0) return Response.json({ error: "profile_id required" }, { status: 400 });
 
+  const organizationId = Number(params.id);
+  if (!Number.isInteger(organizationId) || organizationId <= 0) return new Response("Not found", { status: 404 });
   const result = await env.DB.prepare(
     "DELETE FROM organization_members WHERE organization_id = ? AND profile_id = ?",
-  ).bind(params.id, profileId).run();
+  ).bind(organizationId, profileId).run();
   if (!result.meta.changes) return new Response("Not found", { status: 404 });
 
   await upsertRelationship(env, {
     sourceType: "profile",
     sourceId: profileId,
     targetType: "organization",
-    targetId: String(params.id),
+    targetId: String(organizationId),
     relationshipType: "member",
     status: "inactive",
     provenance: "organization_members",
@@ -74,7 +76,7 @@ export const onRequestDelete: PagesFunction<Env> = async ({ params, env, request
     actorProfileId: user.profileId,
     signalType: "organization_member_removed",
     targetType: "organization",
-    targetId: String(params.id),
+    targetId: String(organizationId),
     topic: "organizations",
     source: "admin",
     outcome: "removed",

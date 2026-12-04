@@ -1,7 +1,7 @@
-# Fundraising API contract (v1.1)
+# Fundraising API contract (v1.2)
 
-Status: **v1 implemented** on branch `feat/fundraising-backend` (Claude, PR #14); 173 local end-to-end checks pass against `wrangler pages dev` (see `scripts/fundraising-e2e.py`).
-**v1.1 (media fields, marked `v1.1` below) is implemented too.** Every v1.1 change is additive, so v1 clients keep working.
+Status: **v1 implemented** on branch `feat/fundraising-backend` (Claude, PR #14); 206 local end-to-end checks pass against `wrangler pages dev` (see `scripts/fundraising-e2e.py`).
+**v1.1 (media) and v1.2 (supporters) are implemented too.** Each is additive, so v1 clients keep working.
 Frontend: Codex. Change this file first if the contract has to move; both sides build to it.
 
 ## Why v1 is "link out", not on-site payments
@@ -76,6 +76,14 @@ export interface StoryScene {
   body: string | null;          // <= 280
 }
 
+/** v1.2: one entry on the org's public thank-you list. */
+export interface Supporter {
+  name: string;                 // 1..80 chars, unique per list (case-insensitive)
+  tier: "presenting" | "sponsor" | "supporter"; // returned grouped in this order
+  recognition: string | null;   // e.g. "Presenting sponsor", "Mystery game sponsor", <= 60
+  url: string | null;           // optional https link to the supporter, <= 300
+}
+
 export interface SuggestedAmount {
   amount_cents: number;      // 500..10_000_000
   label: string;             // outcome it pays for, <= 120 chars, e.g. "One week of training sessions"
@@ -104,6 +112,7 @@ export interface FundraisingProfile {
   disclosure: string;            // server-built text: MUST be shown next to every donate button
   hero_media: MediaAsset | null; // v1.1
   scenes: StoryScene[];          // v1.1: 0..5, in display order
+  supporters: Supporter[];       // v1.2: 0..150, presenting → sponsor → supporter, org's order within a tier
   campaigns: FundraisingCampaignSummary[]; // published, not ended; newest first
   updated_at: string;
 }
@@ -157,6 +166,7 @@ export interface FundraisingManageView {
   suggested_amounts: SuggestedAmount[];
   hero_media: MediaAsset | null; // v1.1
   scenes: StoryScene[];          // v1.1
+  supporters: Supporter[];       // v1.2
   charity_status: CharityStatus;
   charity_verified_at: string | null;
   cra_business_number: string | null;
@@ -202,6 +212,20 @@ The server checks these on every write and returns `400 { error }` on failure.
 - No autoplay audio. Load `captions_url` as a `<track kind="captions">`.
 - Images use `alt` and are lazy-loaded below the fold. Show `credit` when it's set.
 - Load media with `referrerpolicy="no-referrer"`, because it may be hosted on third-party domains.
+
+### Supporters (v1.2)
+
+A thank-you list the org maintains: sponsors, local businesses and people who helped. It is shown on the giving profile under a heading such as "Thank you to our supporters".
+
+- `PUT /api/organizations/:slug/fundraising` takes `supporters` (the array replaces the whole list; `[]` clears it).
+- A non-empty list needs **`supporters_consent_confirmed: true`**: *"Everyone on this list has agreed to be thanked publicly by name."* The server records who confirmed it and when; that record isn't returned publicly. Clearing the list needs no consent.
+- **Validation:**
+  - names are required, unique and up to 80 characters;
+  - `tier` defaults to `supporter`;
+  - `recognition` is up to 60 characters;
+  - `url` is optional, `https:` only, up to 300 characters.
+- **The compliance text rules apply** to `name` and `recognition`. For a non-charity, stale tax wording in either one hides the profile, as with other text.
+- **UI:** group by tier. Presenting sponsors get the most prominence, then sponsors, then a compact list of supporters. Show `recognition` under the name, and link the name only when `url` is set (`rel="noopener noreferrer"`, new tab).
 
 ### Self-reported totals
 
@@ -266,7 +290,9 @@ Body (all optional; omitted fields are kept, `null` clears):
                           "alt": "Paws in fresh snow beside a harness", "credit": null,
                           "illustrative": true, "captions_url": null },
                "heading": "A trained service dog changes what's possible.", "body": null }],
-  "media_consent_confirmed": true
+  "media_consent_confirmed": true,
+  "supporters": [{ "name": "Woody Creek Homes", "tier": "presenting", "recognition": "Presenting sponsor", "url": null }],
+  "supporters_consent_confirmed": true
 }
 ```
 → `200 FundraisingManageView`.

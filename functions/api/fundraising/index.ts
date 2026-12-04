@@ -11,18 +11,18 @@ import {
 
 type ProfileJoinRow = FundraisingRow & { org_id: number; org_slug: string; org_name: string };
 
-// Summary columns only: the directory never shows a campaign's story.
-const CAMPAIGN_SUMMARY_COLUMNS = `c.id, c.organization_id, c.title, c.summary, '' AS story, c.goal_cents, c.raised_cents,
-  c.donor_count, c.raised_updated_at, c.donation_url, c.starts_at, c.ends_at, c.status, c.cover_media, c.cover_line,
-  c.created_at, c.updated_at`;
+function isMissingTable(error: unknown): boolean {
+  return /no such table/i.test(String((error as { message?: unknown })?.message ?? error));
+}
 
 // GET /api/fundraising: public directory of organizations accepting donations.
 export const onRequestGet: PagesFunction<Env> = async (context) => {
   try {
     return await directory(context.request, context.env);
   } catch (error) {
-    // e.g. the code deployed before migration 015 created the tables: show an empty directory.
-    console.error("fundraising directory unavailable", error);
+    // Only the "deployed before migration 015 ran" case degrades to an empty directory.
+    if (!isMissingTable(error)) throw error;
+    console.error("fundraising directory unavailable: tables missing", error);
     return Response.json([], { headers: { "Cache-Control": "no-store" } });
   }
 };
@@ -53,11 +53,15 @@ async function directory(request: Request, env: Env): Promise<Response> {
   if (profiles.length === 0) return Response.json([]);
 
   const ids = profiles.map((profile) => profile.org_id);
+  // Full rows: the story is needed for the stale-wording check even though it isn't returned.
+  // Capped per org so one busy org can't push the others' campaigns out.
   const { results: campaigns } = await env.DB.prepare(
-    `SELECT ${CAMPAIGN_SUMMARY_COLUMNS} FROM fundraising_campaigns c
-      WHERE c.organization_id IN (${ids.map(() => "?").join(", ")}) AND ${active}
-      ORDER BY c.created_at DESC, c.id DESC
-      LIMIT 1000`,
+    `SELECT * FROM (
+       SELECT c.*, ROW_NUMBER() OVER (PARTITION BY c.organization_id ORDER BY c.created_at DESC, c.id DESC) AS rn
+         FROM fundraising_campaigns c
+        WHERE c.organization_id IN (${ids.map(() => "?").join(", ")}) AND ${active}
+     ) WHERE rn <= 50
+     ORDER BY created_at DESC, id DESC`,
   ).bind(...ids).all<CampaignRow>();
 
   return Response.json(profiles.map((profile) => serializePublicProfile(

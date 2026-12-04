@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -8,6 +8,7 @@ import {
   FundraisingError,
   request,
   write,
+  todayLocal,
 } from "./api";
 import type {
   FundraisingCampaign,
@@ -390,7 +391,7 @@ function CampaignForm({
     if (
       patch.ends_at &&
       dates.ends_at &&
-      dates.ends_at < new Date().toISOString().slice(0, 10)
+      dates.ends_at < todayLocal()
     )
       throw new Error("Choose today or a later end date.");
     if (dates.starts_at && dates.ends_at && dates.starts_at > dates.ends_at)
@@ -410,7 +411,8 @@ function CampaignForm({
       body,
     );
     if (campaign) {
-      setCampaign({ ...campaign, ...patch });
+      // The server's response carries fields the patch doesn't (e.g. donation_url).
+      setCampaign(updated);
       setUrlRevision((value) => value + 1);
     } else {
       onCreated?.(updated.id);
@@ -594,6 +596,11 @@ export default function Editor({ slug }: { slug: string }) {
   const [selected, setSelected] = useState<number | null>(null);
   // Forms that remount after saving (admin, new campaign) report success here instead.
   const [notice, setNotice] = useState("");
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(""), 6000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
   const manager = useQuery({
     queryKey: ["fundraising-manager", slug, user?.id],
     enabled: !!user,
@@ -652,9 +659,10 @@ export default function Editor({ slug }: { slug: string }) {
         <select
           aria-label="Choose campaign"
           value={selected ?? ""}
-          onChange={(e) =>
-            setSelected(e.target.value ? Number(e.target.value) : null)
-          }
+          onChange={(e) => {
+            setNotice("");
+            setSelected(e.target.value ? Number(e.target.value) : null);
+          }}
         >
           <option value="">New campaign</option>
           {state.campaigns.map((c) => (
