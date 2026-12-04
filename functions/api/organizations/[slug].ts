@@ -1,4 +1,5 @@
 import type { Env } from "../../lib/env";
+import { loadPublicProfile } from "../../lib/fundraising";
 
 export const onRequestGet: PagesFunction<Env> = async ({ params, env }) => {
   const org = await env.DB.prepare("SELECT * FROM organizations WHERE slug = ?")
@@ -21,5 +22,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ params, env }) => {
      WHERE op.organization_id = ?`
   ).bind((org as any).id).all();
 
-  return Response.json({ ...org, members, projects });
+  const typedOrg = org as { id: number; slug: string; name: string };
+  const fundraising = await loadPublicProfile(env, { id: typedOrg.id, slug: typedOrg.slug, name: typedOrg.name });
+
+  return Response.json({ ...org, members, projects, fundraising });
 };

@@ -1,0 +1,527 @@
+import type { Env } from "./env";
+import { isAdminInDb } from "./auth";
+
+// Link-out fundraising. The platform never processes or holds donations: every donate
+// button redirects to the organization's own donation page. See docs/fundraising-api.md.
+
+export type DonationProvider =
+  | "stripe" | "zeffy" | "canadahelps" | "paypal" | "donorbox"
+  | "gofundme" | "raisely" | "square" | "other";
+export type CharityStatus = "registered_charity" | "nonprofit" | "unknown";
+export type CampaignStatus = "draft" | "published" | "closed";
+
+export interface SuggestedAmount {
+  amount_cents: number;
+  label: string;
+}
+
+export interface OrgRow {
+  id: number;
+  slug: string;
+  name: string;
+}
+
+export interface FundraisingRow {
+  organization_id: number;
+  enabled: number;
+  donation_url: string | null;
+  monthly_donation_url: string | null;
+  purpose: string | null;
+  cost_context: string | null;
+  contact_email: string | null;
+  suggested_amounts: string;
+  charity_status: CharityStatus;
+  cra_business_number: string | null;
+  charity_verified_at: string | null;
+  ab_cfa_registered: number;
+  updated_at: string;
+}
+
+export interface CampaignRow {
+  id: number;
+  organization_id: number;
+  title: string;
+  summary: string;
+  story: string;
+  goal_cents: number | null;
+  raised_cents: number;
+  donor_count: number | null;
+  raised_updated_at: string | null;
+  donation_url: string | null;
+  starts_at: string | null;
+  ends_at: string | null;
+  status: CampaignStatus;
+  updated_at: string;
+}
+
+export const LIMITS = {
+  url: 500,
+  purpose: 600,
+  costContext: 300,
+  amountLabel: 120,
+  amountsMax: 6,
+  amountMin: 500,
+  amountMax: 10_000_000,
+  title: 100,
+  summary: 280,
+  story: 4000,
+  note: 280,
+  goalMax: 100_000_000,
+  raisedMax: 100_000_000,
+  donorCountMax: 1_000_000,
+} as const;
+
+export class ValidationError extends Error {}
+
+export function badRequest(error: unknown): Response {
+  if (error instanceof ValidationError) {
+    return Response.json({ error: error.message }, { status: 400 });
+  }
+  throw error;
+}
+
+// ---------------------------------------------------------------------------
+// Compliance text rules (AGLC raffles; CRA receipt wording)
+// ---------------------------------------------------------------------------
+
+const RAFFLE_PATTERN =
+  /\b(raffles?|lotter(y|ies)|sweepstakes?)\b|\b50\s*\/\s*50\b|\bfifty[-\s]fifty\b|\bchance\s+to\s+win\b|\bprize\s+draws?\b|\bdraws?\b[^.!?\n]{0,40}\b(win|wins|winner|prizes?)\b|\b(win|winner|prizes?)\b[^.!?\n]{0,40}\bdraws?\b/i;
+
+const TAX_PATTERN =
+  /\btax[-\s]?(deductible|deductions?|receipts?|credits?)\b|\bcharitable\s+(tax\s+)?receipts?\b|\breceipts?\s+for\s+(income\s+)?tax\b/i;
+
+export function checkComplianceText(field: string, value: string | null | undefined, receiptEligible: boolean): void {
+  if (!value) return;
+  if (RAFFLE_PATTERN.test(value)) {
+    throw new ValidationError(
+      `${field}: raffles, 50/50s, lotteries and prize draws need an AGLC licence and an approved raffle system, so they can't be offered here. Remove that wording.`,
+    );
+  }
+  if (!receiptEligible && TAX_PATTERN.test(value)) {
+    throw new ValidationError(
+      `${field}: only a verified CRA registered charity can mention tax receipts or tax-deductible gifts. Remove that wording.`,
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Field parsing
+// ---------------------------------------------------------------------------
+
+/** undefined = field omitted (keep), null = clear, string = trimmed non-empty value. */
+export function optionalText(body: Record<string, unknown>, key: string, max: number, label: string): string | null | undefined {
+  if (!(key in body)) return undefined;
+  const raw = body[key];
+  if (raw === null) return null;
+  if (typeof raw !== "string") throw new ValidationError(`${label} must be text`);
+  const value = raw.trim();
+  if (!value) return null;
+  if (value.length > max) throw new ValidationError(`${label} must be ${max} characters or fewer`);
+  return value;
+}
+
+export function optionalInt(body: Record<string, unknown>, key: string, min: number, max: number, label: string): number | null | undefined {
+  if (!(key in body)) return undefined;
+  const raw = body[key];
+  if (raw === null) return null;
+  if (typeof raw !== "number" || !Number.isInteger(raw)) throw new ValidationError(`${label} must be a whole number`);
+  if (raw < min || raw > max) throw new ValidationError(`${label} must be between ${min} and ${max}`);
+  return raw;
+}
+
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+export function optionalDate(body: Record<string, unknown>, key: string, label: string): string | null | undefined {
+  const value = optionalText(body, key, 10, label);
+  if (value === undefined || value === null) return value;
+  if (!DATE_PATTERN.test(value) || Number.isNaN(Date.parse(`${value}T00:00:00Z`))) {
+    throw new ValidationError(`${label} must be a date like 2027-03-31`);
+  }
+  return value;
+}
+
+export function todayUtc(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+const EMAIL_PATTERN = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[^\s@<>()[\]\\,;:"]{2,}$/;
+
+export function parseEmail(value: string | null | undefined): string | null | undefined {
+  if (value === undefined || value === null) return value;
+  if (value.length > 254 || !EMAIL_PATTERN.test(value)) throw new ValidationError("Contact email is not a valid email address");
+  return value.toLowerCase();
+}
+
+export function parseDonationUrl(value: string | null | undefined, label: string): string | null | undefined {
+  if (value === undefined || value === null) return value;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new ValidationError(`${label} is not a valid URL`);
+  }
+  if (url.protocol !== "https:") throw new ValidationError(`${label} must start with https://`);
+  if (url.username || url.password) throw new ValidationError(`${label} must not contain a username or password`);
+  const host = url.hostname.toLowerCase();
+  if (host === "grandeprairie.dev" || host.endsWith(".grandeprairie.dev") || host === "localhost" || !host.includes(".")) {
+    throw new ValidationError(`${label} must be the organization's own donation page on another site`);
+  }
+  return url.toString();
+}
+
+export function parseSuggestedAmounts(raw: unknown): SuggestedAmount[] {
+  if (raw === null) return [];
+  if (!Array.isArray(raw)) throw new ValidationError("Suggested amounts must be a list");
+  if (raw.length > LIMITS.amountsMax) throw new ValidationError(`At most ${LIMITS.amountsMax} suggested amounts`);
+  return raw.map((entry, index) => {
+    const item = (entry ?? {}) as Record<string, unknown>;
+    const amount = item.amount_cents;
+    if (typeof amount !== "number" || !Number.isInteger(amount) || amount < LIMITS.amountMin || amount > LIMITS.amountMax) {
+      throw new ValidationError(`Suggested amount ${index + 1} must be between $${LIMITS.amountMin / 100} and $${LIMITS.amountMax / 100}, in cents`);
+    }
+    const label = typeof item.label === "string" ? item.label.trim() : "";
+    if (!label) throw new ValidationError(`Suggested amount ${index + 1} needs a label saying what it pays for`);
+    if (label.length > LIMITS.amountLabel) throw new ValidationError(`Suggested amount ${index + 1} label must be ${LIMITS.amountLabel} characters or fewer`);
+    return { amount_cents: amount, label };
+  });
+}
+
+function readSuggestedAmounts(stored: string | null | undefined): SuggestedAmount[] {
+  try {
+    const parsed = JSON.parse(stored ?? "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export const CRA_BN_PATTERN = /^\d{9}RR\d{4}$/;
+
+export function normalizeBusinessNumber(value: string): string {
+  return value.replace(/\s+/g, "").toUpperCase();
+}
+
+// ---------------------------------------------------------------------------
+// Providers and disclosure
+// ---------------------------------------------------------------------------
+
+const PROVIDER_HOSTS: Array<[DonationProvider, string[]]> = [
+  ["stripe", ["stripe.com"]],
+  ["zeffy", ["zeffy.com"]],
+  ["canadahelps", ["canadahelps.org"]],
+  ["paypal", ["paypal.com", "paypal.me"]],
+  ["donorbox", ["donorbox.org"]],
+  ["gofundme", ["gofundme.com"]],
+  ["raisely", ["raisely.com"]],
+  ["square", ["square.link", "square.site", "squareup.com"]],
+];
+
+const PROVIDER_LABELS: Record<DonationProvider, string> = {
+  stripe: "Stripe",
+  zeffy: "Zeffy",
+  canadahelps: "CanadaHelps",
+  paypal: "PayPal",
+  donorbox: "Donorbox",
+  gofundme: "GoFundMe",
+  raisely: "Raisely",
+  square: "Square",
+  other: "their donation page",
+};
+
+export function detectProvider(url: string | null): DonationProvider | null {
+  if (!url) return null;
+  let host: string;
+  try {
+    host = new URL(url).hostname.toLowerCase();
+  } catch {
+    return "other";
+  }
+  for (const [provider, domains] of PROVIDER_HOSTS) {
+    if (domains.some((domain) => host === domain || host.endsWith(`.${domain}`))) return provider;
+  }
+  return "other";
+}
+
+export function providerLabel(provider: DonationProvider | null): string {
+  return PROVIDER_LABELS[provider ?? "other"];
+}
+
+export function isReceiptEligible(row: Pick<FundraisingRow, "charity_status" | "charity_verified_at" | "cra_business_number"> | null): boolean {
+  return Boolean(
+    row
+      && row.charity_status === "registered_charity"
+      && row.charity_verified_at
+      && row.cra_business_number
+      && CRA_BN_PATTERN.test(row.cra_business_number),
+  );
+}
+
+export function buildDisclosure(orgName: string, row: FundraisingRow): string {
+  const provider = detectProvider(row.donation_url);
+  const via = provider === "other" || provider === null ? "their own donation page" : providerLabel(provider);
+  const parts = [
+    `Donations go directly to ${orgName} through ${via}. GrandePrairie.dev does not process or hold donations and takes no fee.`,
+  ];
+  if (isReceiptEligible(row)) {
+    parts.push(
+      `${orgName} is a registered charity (CRA registration ${row.cra_business_number}). Any official donation receipt is issued by ${orgName}, not GrandePrairie.dev.`,
+    );
+  } else if (row.charity_status === "nonprofit") {
+    parts.push(
+      `${orgName} is a non-profit organization, not a registered charity, so donations are not eligible for an official tax receipt.`,
+    );
+  } else {
+    parts.push(
+      `GrandePrairie.dev has not verified ${orgName}'s charity status, so don't assume donations are eligible for a tax receipt.`,
+    );
+  }
+  if (row.contact_email) parts.push(`Questions: ${row.contact_email}`);
+  return parts.join(" ");
+}
+
+// ---------------------------------------------------------------------------
+// Visibility and permissions
+// ---------------------------------------------------------------------------
+
+export function missingForPublic(row: FundraisingRow | null): string[] {
+  const missing: string[] = [];
+  if (!row?.enabled) missing.push("enabled");
+  if (!row?.donation_url) missing.push("donation_url");
+  if (!row?.purpose) missing.push("purpose");
+  if (!row?.contact_email) missing.push("contact_email");
+  if (!row || row.charity_status === "unknown") missing.push("charity_status");
+  return missing;
+}
+
+export function isPublic(row: FundraisingRow | null): row is FundraisingRow {
+  return missingForPublic(row).length === 0;
+}
+
+/** SQL fragment matching isPublic() for a row aliased `f`. */
+export const PUBLIC_PROFILE_SQL = `f.enabled = 1
+  AND f.donation_url IS NOT NULL
+  AND f.purpose IS NOT NULL
+  AND f.contact_email IS NOT NULL
+  AND f.charity_status <> 'unknown'`;
+
+/** SQL fragment for campaigns shown publicly as active, for a row aliased `c`. */
+export const ACTIVE_CAMPAIGN_SQL = `c.status = 'published' AND (c.ends_at IS NULL OR c.ends_at >= date('now'))`;
+
+export function viewerProfileId(data: unknown): number | null {
+  const user = (data as { user?: { profileId?: number } } | undefined)?.user;
+  return typeof user?.profileId === "number" ? user.profileId : null;
+}
+
+export async function canManageOrg(env: Env, profileId: number | null, organizationId: number): Promise<boolean> {
+  if (profileId === null) return false;
+  if (await isAdminInDb(env.DB, profileId)) return true;
+  const member = await env.DB.prepare(
+    "SELECT 1 AS ok FROM organization_members WHERE organization_id = ? AND profile_id = ?",
+  ).bind(organizationId, profileId).first<{ ok: number }>();
+  return Boolean(member);
+}
+
+// ---------------------------------------------------------------------------
+// Loading
+// ---------------------------------------------------------------------------
+
+export async function loadOrgBySlug(env: Env, slug: string): Promise<OrgRow | null> {
+  return env.DB.prepare("SELECT id, slug, name FROM organizations WHERE slug = ?").bind(slug).first<OrgRow>();
+}
+
+export async function loadOrgById(env: Env, id: number): Promise<OrgRow | null> {
+  return env.DB.prepare("SELECT id, slug, name FROM organizations WHERE id = ?").bind(id).first<OrgRow>();
+}
+
+export async function loadFundraisingRow(env: Env, organizationId: number): Promise<FundraisingRow | null> {
+  return env.DB.prepare("SELECT * FROM org_fundraising WHERE organization_id = ?").bind(organizationId).first<FundraisingRow>();
+}
+
+export async function loadCampaign(env: Env, id: number): Promise<CampaignRow | null> {
+  return env.DB.prepare("SELECT * FROM fundraising_campaigns WHERE id = ?").bind(id).first<CampaignRow>();
+}
+
+// ---------------------------------------------------------------------------
+// Serializers (shapes defined in docs/fundraising-api.md)
+// ---------------------------------------------------------------------------
+
+export function donateHref(orgSlug: string, options: { campaignId?: number; monthly?: boolean } = {}): string {
+  const base = `/api/fundraising/donate/${encodeURIComponent(orgSlug)}`;
+  if (options.campaignId) return `${base}?campaign=${options.campaignId}`;
+  if (options.monthly) return `${base}?type=monthly`;
+  return base;
+}
+
+export function serializeCampaignSummary(orgSlug: string, campaign: CampaignRow) {
+  return {
+    id: campaign.id,
+    organization_slug: orgSlug,
+    title: campaign.title,
+    summary: campaign.summary,
+    goal_cents: campaign.goal_cents,
+    raised_cents: campaign.raised_cents,
+    donor_count: campaign.donor_count,
+    raised_updated_at: campaign.raised_updated_at,
+    starts_at: campaign.starts_at,
+    ends_at: campaign.ends_at,
+    status: campaign.status,
+    donate_href: donateHref(orgSlug, { campaignId: campaign.id }),
+  };
+}
+
+export function serializePublicProfile(org: OrgRow, row: FundraisingRow, campaigns: CampaignRow[]) {
+  const provider = detectProvider(row.donation_url);
+  const receiptEligible = isReceiptEligible(row);
+  return {
+    organization_id: org.id,
+    organization_slug: org.slug,
+    organization_name: org.name,
+    donation_url: row.donation_url!,
+    donate_href: donateHref(org.slug),
+    monthly_donate_href: row.monthly_donation_url ? donateHref(org.slug, { monthly: true }) : null,
+    provider,
+    provider_label: providerLabel(provider),
+    purpose: row.purpose!,
+    cost_context: row.cost_context,
+    contact_email: row.contact_email!,
+    suggested_amounts: readSuggestedAmounts(row.suggested_amounts),
+    charity_status: row.charity_status,
+    receipt_eligible: receiptEligible,
+    cra_business_number: receiptEligible ? row.cra_business_number : null,
+    disclosure: buildDisclosure(org.name, row),
+    campaigns: campaigns.map((campaign) => serializeCampaignSummary(org.slug, campaign)),
+    updated_at: row.updated_at,
+  };
+}
+
+export async function loadPublicProfile(env: Env, org: OrgRow) {
+  const row = await loadFundraisingRow(env, org.id);
+  if (!isPublic(row)) return null;
+  const { results } = await env.DB.prepare(
+    `SELECT c.* FROM fundraising_campaigns c
+      WHERE c.organization_id = ? AND ${ACTIVE_CAMPAIGN_SQL}
+      ORDER BY c.created_at DESC, c.id DESC
+      LIMIT 20`,
+  ).bind(org.id).all<CampaignRow>();
+  return serializePublicProfile(org, row, results);
+}
+
+export async function loadManageView(env: Env, org: OrgRow, profileId: number) {
+  const row = await loadFundraisingRow(env, org.id);
+  const [{ results: campaigns }, clicks, viewerIsAdmin] = await Promise.all([
+    env.DB.prepare(
+      `SELECT * FROM fundraising_campaigns WHERE organization_id = ?
+        ORDER BY CASE status WHEN 'published' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END, created_at DESC, id DESC`,
+    ).bind(org.id).all<CampaignRow>(),
+    env.DB.prepare(
+      `SELECT COALESCE(SUM(clicks), 0) AS total FROM fundraising_clicks
+        WHERE organization_id = ? AND day >= date('now', '-30 days')`,
+    ).bind(org.id).first<{ total: number }>(),
+    isAdminInDb(env.DB, profileId),
+  ]);
+  const missing = missingForPublic(row);
+  return {
+    organization_id: org.id,
+    organization_slug: org.slug,
+    enabled: Boolean(row?.enabled),
+    public: missing.length === 0,
+    donation_url: row?.donation_url ?? null,
+    monthly_donation_url: row?.monthly_donation_url ?? null,
+    provider: detectProvider(row?.donation_url ?? null),
+    purpose: row?.purpose ?? null,
+    cost_context: row?.cost_context ?? null,
+    contact_email: row?.contact_email ?? null,
+    suggested_amounts: readSuggestedAmounts(row?.suggested_amounts),
+    charity_status: row?.charity_status ?? "unknown",
+    charity_verified_at: row?.charity_verified_at ?? null,
+    cra_business_number: row?.cra_business_number ?? null,
+    ab_cfa_registered: Boolean(row?.ab_cfa_registered),
+    receipt_eligible: isReceiptEligible(row),
+    missing,
+    campaigns: campaigns.map((campaign) => serializeCampaignSummary(org.slug, campaign)),
+    click_count_30d: clicks?.total ?? 0,
+    viewer_is_admin: viewerIsAdmin,
+  };
+}
+
+export async function loadCampaignDetail(env: Env, campaign: CampaignRow, org: OrgRow, row: FundraisingRow | null) {
+  const { results: progress } = await env.DB.prepare(
+    `SELECT raised_cents, donor_count, note, created_at FROM fundraising_progress_updates
+      WHERE campaign_id = ? ORDER BY created_at DESC, id DESC LIMIT 20`,
+  ).bind(campaign.id).all();
+  const fallbackRow = row ?? ({
+    organization_id: org.id, enabled: 0, donation_url: null, monthly_donation_url: null, purpose: null,
+    cost_context: null, contact_email: null, suggested_amounts: "[]", charity_status: "unknown",
+    cra_business_number: null, charity_verified_at: null, ab_cfa_registered: 0, updated_at: "",
+  } satisfies FundraisingRow);
+  return {
+    ...serializeCampaignSummary(org.slug, campaign),
+    story: campaign.story,
+    organization_name: org.name,
+    disclosure: buildDisclosure(org.name, campaign.donation_url ? { ...fallbackRow, donation_url: campaign.donation_url } : fallbackRow),
+    receipt_eligible: isReceiptEligible(row),
+    progress,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Campaign field parsing shared by create and update
+// ---------------------------------------------------------------------------
+
+export interface CampaignInput {
+  title?: string;
+  summary?: string;
+  story?: string;
+  goal_cents?: number | null;
+  donation_url?: string | null;
+  starts_at?: string | null;
+  ends_at?: string | null;
+  status?: CampaignStatus;
+}
+
+export function parseCampaignInput(
+  body: Record<string, unknown>,
+  options: { receiptEligible: boolean; allowedStatuses: CampaignStatus[] },
+): CampaignInput {
+  const input: CampaignInput = {};
+  const title = optionalText(body, "title", LIMITS.title, "Title");
+  if (title === null) throw new ValidationError("Title is required");
+  if (title !== undefined) input.title = title;
+  const summary = optionalText(body, "summary", LIMITS.summary, "Summary");
+  if (summary !== undefined) input.summary = summary ?? "";
+  const story = optionalText(body, "story", LIMITS.story, "Story");
+  if (story !== undefined) input.story = story ?? "";
+  const goal = optionalInt(body, "goal_cents", 100, LIMITS.goalMax, "Goal");
+  if (goal !== undefined) input.goal_cents = goal;
+  const donationUrl = parseDonationUrl(optionalText(body, "donation_url", LIMITS.url, "Campaign donation URL"), "Campaign donation URL");
+  if (donationUrl !== undefined) input.donation_url = donationUrl;
+  const startsAt = optionalDate(body, "starts_at", "Start date");
+  if (startsAt !== undefined) input.starts_at = startsAt;
+  const endsAt = optionalDate(body, "ends_at", "End date");
+  if (endsAt !== undefined) {
+    if (endsAt !== null && endsAt < todayUtc()) throw new ValidationError("End date can't be in the past");
+    input.ends_at = endsAt;
+  }
+  if ("status" in body) {
+    const status = body.status;
+    if (typeof status !== "string" || !options.allowedStatuses.includes(status as CampaignStatus)) {
+      throw new ValidationError(`Status must be one of: ${options.allowedStatuses.join(", ")}`);
+    }
+    input.status = status as CampaignStatus;
+  }
+  checkComplianceText("Title", input.title, options.receiptEligible);
+  checkComplianceText("Summary", input.summary, options.receiptEligible);
+  checkComplianceText("Story", input.story, options.receiptEligible);
+  return input;
+}
+
+export async function readJsonObject(request: Request): Promise<Record<string, unknown>> {
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    throw new ValidationError("Request body must be JSON");
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new ValidationError("Request body must be a JSON object");
+  return body as Record<string, unknown>;
+}

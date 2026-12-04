@@ -1,6 +1,6 @@
 # Fundraising API contract (v1)
 
-Status: **draft contract, backend in progress** on branch `feat/fundraising-backend` (Claude).
+Status: **v1 contract, backend implemented** on branch `feat/fundraising-backend` (Claude); 69 local end-to-end checks pass against `wrangler pages dev`.
 Frontend: Codex. Change this file first if the contract has to move; both sides build to it.
 
 ## Why v1 is "link out", not on-site payments
@@ -41,7 +41,7 @@ Research (December 2026, Canada/Alberta) settled the shape:
 | Org manager = site admin **or** a member of the org (`organization_members`, added by an admin) | Edit the org's fundraising profile; create/edit campaigns; post progress updates |
 | Site admin only | Turn fundraising on/off for an org; set and verify charity status, CRA BN, Alberta CFA registration |
 
-A profile is **public only when `enabled` (admin-set) is true and `donation_url` is set.**
+A profile is **public only when `enabled` (admin-set) is true, `donation_url`, `purpose` and `contact_email` are set, and an admin has set `charity_status` to something other than `unknown`.** The last rule means an admin must actually check the CRA List of Charities before an org goes live, which keeps the disclosure text accurate.
 
 ## Types
 
@@ -116,7 +116,7 @@ export interface FundraisingManageView {
   organization_id: number;
   organization_slug: string;
   enabled: boolean;              // admin-controlled
-  public: boolean;               // enabled && donation_url set && purpose && contact_email
+  public: boolean;               // enabled && donation_url && purpose && contact_email && charity_status !== "unknown"
   donation_url: string | null;
   monthly_donation_url: string | null;
   provider: DonationProvider | null;
@@ -129,7 +129,7 @@ export interface FundraisingManageView {
   cra_business_number: string | null;
   ab_cfa_registered: boolean;    // Alberta Charitable Fund-raising Act registration (admin-set)
   receipt_eligible: boolean;
-  missing: string[];             // what blocks `public`, e.g. ["donation_url","enabled"]
+  missing: string[];             // what blocks `public`: any of "enabled","donation_url","purpose","contact_email","charity_status"
   campaigns: FundraisingCampaignSummary[]; // all statuses
   click_count_30d: number;       // donate-redirect clicks, last 30 days (no personal data)
   viewer_is_admin: boolean;
@@ -151,7 +151,7 @@ Don't present it as a live or verified figure.
 > not a registered charity, so donations are not eligible for an official tax receipt.
 > Questions: partnerupfdn@gmail.com
 
-Show it verbatim near every donate button and on the campaign page. Don't paraphrase it.
+Show it verbatim near every donate button and on the campaign page. Don't paraphrase it. A campaign's `disclosure` names the campaign's own provider when it has a `donation_url` override.
 
 ## Endpoints
 

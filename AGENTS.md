@@ -45,7 +45,7 @@ npm run pages:deploy     # Deploy to Cloudflare Pages (also runs via GitHub Acti
 
 **Backend**: Cloudflare Pages Functions in `functions/api/`. Each file exports `onRequestGet`, `onRequestPost`, etc. Functions receive `env` with `DB` (D1) and `SESSIONS` (KV) bindings.
 
-**Database**: Cloudflare D1 (SQLite). Consolidated schema in `db/schema.sql`. Incremental migrations live in `db/migrations/001-014`. Community tables cover Board Q&A, RSVP and delivery ledgers, reputation, intelligence, launches, jobs, groups, notifications, and mentor routing.
+**Database**: Cloudflare D1 (SQLite). Consolidated schema in `db/schema.sql`. Incremental migrations live in `db/migrations/001-015`. Community tables cover Board Q&A, RSVP and delivery ledgers, reputation, intelligence, launches, jobs, groups, notifications, mentor routing, and link-out fundraising.
 
 **Auth**: Multi-provider. GitHub OAuth (`/api/auth/login`, `/api/auth/callback`), Google OAuth (`/api/auth/callback/google`), email magic link (`/api/auth/email/request`, `/api/auth/email/verify`). Sessions stored in KV. Current user via `/api/auth/me`. Profile fields: `github_id`, `github_username`, `google_id`, `auth_provider`, `email_verified`.
 
@@ -134,7 +134,15 @@ All in `functions/api/`. TanStack Query uses the URL path as `queryKey[0]`.
 
 **Organizations**
 - `GET|POST /api/organizations`
-- `GET /api/organizations/:slug`
+- `GET /api/organizations/:slug` (includes `fundraising` when public)
+
+**Fundraising** (link-out only; contract in `docs/fundraising-api.md`)
+- `GET /api/fundraising`
+- `GET|PATCH /api/fundraising/campaigns/:id`
+- `POST /api/fundraising/campaigns/:id/progress`
+- `GET /api/fundraising/donate/:slug` (302 to the org's own donation page)
+- `GET|PUT /api/organizations/:slug/fundraising`
+- `POST /api/organizations/:slug/fundraising/campaigns`
 
 **Auth**
 - `GET /api/auth/login` (GitHub)
@@ -160,6 +168,15 @@ All in `functions/api/`. TanStack Query uses the URL path as `queryKey[0]`.
 - `PATCH|DELETE /api/admin/events/:id`
 - `PATCH|DELETE /api/admin/organizations/:id`
 - `POST|DELETE /api/admin/organizations/:id/members`
+- `PATCH /api/admin/organizations/:id/fundraising`
+
+## Fundraising rules
+
+Donations are link-out only: the platform never creates charges, holds funds, or takes a fee, and
+the server rejects raffle/50-50/prize-draw wording (AGLC licensing) and tax-receipt wording unless
+an admin has verified the org as a CRA registered charity. Read `docs/fundraising-api.md` before
+changing anything under `functions/api/fundraising` or `functions/lib/fundraising.ts`. On-site
+payments (Stripe Connect) are a separate decision gated on FINTRAC/legal review.
 
 ## Design System
 
