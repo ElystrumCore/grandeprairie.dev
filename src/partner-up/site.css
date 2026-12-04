@@ -234,3 +234,18 @@ summary:hover { text-decoration: underline; text-underline-offset: .25em; }
 .thanks-supporters li { break-inside: avoid; padding: .45rem 0; border-bottom: 1px solid var(--line); }
 .thanks-note { margin-top: 1.6rem; font-size: .85rem; color: var(--muted); max-width: 70ch; }
 
+
+/* Foundation content carried over from its Google Site (2026-12-04). */
+.profile-story .story-lede { font-family: "DM Serif Text", Georgia, serif; font-size: clamp(1.3rem, 2.4vw, 1.7rem); line-height: 1.35; color: var(--blue); max-width: 28ch; }
+.profile-story .story-body p { max-width: 62ch; }
+.profile-story .story-sign { font-weight: 600; }
+.events-follow { max-width: 62ch; }
+.thanks .paw-sponsors { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; margin-bottom: 2.4rem; }
+.paw-sponsors li { display: grid; gap: .35rem; align-content: start; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 1.2rem 1.3rem; }
+.paw-sponsors img { height: 4.5rem; width: auto; max-width: 100%; object-fit: contain; justify-self: start; margin-bottom: .5rem; }
+.levels .paw-levels { list-style: none; margin: 0 0 1.8rem; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .75rem; }
+.paw-levels li { display: grid; gap: .2rem; padding: 1rem 1.2rem; border-radius: var(--radius-sm); background: var(--mist); border-left: 5px solid var(--blue); }
+.paw-levels li.top { background: var(--blue); border-left-color: var(--red); }
+.paw-levels li.top .level-name, .paw-levels li.top .level-range { color: white; }
+.paw-levels .level-name { font-weight: 700; font-size: 1.1rem; }
+.paw-levels .level-range { color: var(--muted); }
