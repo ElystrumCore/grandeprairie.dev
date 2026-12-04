@@ -52,6 +52,7 @@ export const onRequestPatch: PagesFunction<Env> = async ({ params, env, data, re
     const input = parseCampaignInput(await readJsonObject(request), {
       receiptEligible: isReceiptEligible(row),
       allowedStatuses: ["draft", "published", "closed"],
+      profileId,
     });
     if (input.status === "published" && campaign.status !== "published" && !isPublic(row)) {
       throw new ValidationError("Finish the organization's fundraising setup before publishing a campaign");

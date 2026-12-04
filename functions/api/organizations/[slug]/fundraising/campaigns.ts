@@ -29,6 +29,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ params, env, data, req
     const input = parseCampaignInput(body, {
       receiptEligible: isReceiptEligible(row),
       allowedStatuses: ["draft", "published"],
+      profileId,
     });
     const status = input.status ?? "draft";
     if (status === "published" && !isPublic(row)) {
@@ -40,8 +41,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ params, env, data, req
 
     const created = await env.DB.prepare(
       `INSERT INTO fundraising_campaigns
-         (organization_id, title, summary, story, goal_cents, donation_url, starts_at, ends_at, status, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         (organization_id, title, summary, story, goal_cents, donation_url, starts_at, ends_at, status,
+          cover_media, cover_line, media_consent_by, media_consent_at, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        RETURNING id`,
     ).bind(
       org.id,
@@ -53,6 +55,10 @@ export const onRequestPost: PagesFunction<Env> = async ({ params, env, data, req
       input.starts_at ?? null,
       input.ends_at ?? null,
       status,
+      input.cover_media ?? null,
+      input.cover_line ?? null,
+      input.media_consent_by ?? null,
+      input.media_consent_at ?? null,
       profileId,
     ).first<{ id: number }>();
     if (!created) return Response.json({ error: "Could not create campaign" }, { status: 500 });

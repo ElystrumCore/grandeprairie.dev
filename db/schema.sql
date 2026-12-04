@@ -726,6 +726,10 @@ CREATE TABLE IF NOT EXISTS org_fundraising (
   cost_context TEXT,
   contact_email TEXT,
   suggested_amounts TEXT NOT NULL DEFAULT '[]',
+  hero_media TEXT,
+  scenes TEXT NOT NULL DEFAULT '[]',
+  media_consent_by INTEGER REFERENCES profiles(id) ON DELETE SET NULL,
+  media_consent_at TEXT,
   charity_status TEXT NOT NULL DEFAULT 'unknown' CHECK (
     charity_status IN ('registered_charity', 'nonprofit', 'unknown')
   ),
@@ -751,6 +755,10 @@ CREATE TABLE IF NOT EXISTS fundraising_campaigns (
   donation_url TEXT,
   starts_at TEXT,
   ends_at TEXT,
+  cover_media TEXT,
+  cover_line TEXT,
+  media_consent_by INTEGER REFERENCES profiles(id) ON DELETE SET NULL,
+  media_consent_at TEXT,
   status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'closed')),
   created_by INTEGER REFERENCES profiles(id) ON DELETE SET NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),

@@ -15,6 +15,22 @@ export interface SuggestedAmount {
   label: string;
 }
 
+export interface MediaAsset {
+  kind: "image" | "video";
+  url: string;
+  poster_url: string | null;
+  alt: string;
+  credit: string | null;
+  illustrative: boolean;
+  captions_url: string | null;
+}
+
+export interface StoryScene {
+  media: MediaAsset;
+  heading: string;
+  body: string | null;
+}
+
 export interface OrgRow {
   id: number;
   slug: string;
@@ -30,6 +46,10 @@ export interface FundraisingRow {
   cost_context: string | null;
   contact_email: string | null;
   suggested_amounts: string;
+  hero_media: string | null;
+  scenes: string;
+  media_consent_by: number | null;
+  media_consent_at: string | null;
   charity_status: CharityStatus;
   cra_business_number: string | null;
   charity_verified_at: string | null;
@@ -51,6 +71,8 @@ export interface CampaignRow {
   starts_at: string | null;
   ends_at: string | null;
   status: CampaignStatus;
+  cover_media: string | null;
+  cover_line: string | null;
   updated_at: string;
 }
 
@@ -69,6 +91,12 @@ export const LIMITS = {
   goalMax: 100_000_000,
   raisedMax: 100_000_000,
   donorCountMax: 1_000_000,
+  mediaAlt: 200,
+  mediaCredit: 120,
+  sceneHeading: 80,
+  sceneBody: 280,
+  scenesMax: 5,
+  coverLine: 120,
 } as const;
 
 export class ValidationError extends Error {}
@@ -145,6 +173,10 @@ export function optionalDate(body: Record<string, unknown>, key: string, label: 
   return value;
 }
 
+export function sqliteNow(): string {
+  return new Date().toISOString().replace("T", " ").slice(0, 19);
+}
+
 export function todayUtc(): string {
   return new Date().toISOString().slice(0, 10);
 }
@@ -198,6 +230,130 @@ function readSuggestedAmounts(stored: string | null | undefined): SuggestedAmoun
   } catch {
     return [];
   }
+}
+
+// ---------------------------------------------------------------------------
+// Media (v1.1): URL-only, extension-checked, consent-attested
+// ---------------------------------------------------------------------------
+
+const IMAGE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp", ".avif"];
+const VIDEO_EXTENSIONS = [".mp4", ".webm"];
+const CAPTION_EXTENSIONS = [".vtt"];
+
+function parseMediaUrl(raw: unknown, label: string, extensions: string[]): string {
+  if (typeof raw !== "string" || !raw.trim()) throw new ValidationError(`${label} is required`);
+  const value = raw.trim();
+  if (value.length > LIMITS.url) throw new ValidationError(`${label} must be ${LIMITS.url} characters or fewer`);
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new ValidationError(`${label} is not a valid URL`);
+  }
+  if (url.protocol !== "https:") throw new ValidationError(`${label} must start with https://`);
+  if (url.username || url.password) throw new ValidationError(`${label} must not contain a username or password`);
+  const path = url.pathname.toLowerCase();
+  if (!extensions.some((extension) => path.endsWith(extension))) {
+    throw new ValidationError(`${label} must end in ${extensions.join(", ")}`);
+  }
+  return url.toString();
+}
+
+function optionalMediaText(raw: unknown, label: string, max: number, required: boolean): string | null {
+  if (raw === undefined || raw === null || (typeof raw === "string" && !raw.trim())) {
+    if (required) throw new ValidationError(`${label} is required`);
+    return null;
+  }
+  if (typeof raw !== "string") throw new ValidationError(`${label} must be text`);
+  const value = raw.trim();
+  if (value.length > max) throw new ValidationError(`${label} must be ${max} characters or fewer`);
+  return value;
+}
+
+export function parseMediaAsset(raw: unknown, label: string, receiptEligible: boolean): MediaAsset | null {
+  if (raw === null) return null;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new ValidationError(`${label} must be an object or null`);
+  const item = raw as Record<string, unknown>;
+  const kind = item.kind;
+  if (kind !== "image" && kind !== "video") throw new ValidationError(`${label}: kind must be "image" or "video"`);
+  const url = parseMediaUrl(item.url, `${label} URL`, kind === "image" ? IMAGE_EXTENSIONS : VIDEO_EXTENSIONS);
+  let posterUrl: string | null = null;
+  if (kind === "video") {
+    posterUrl = parseMediaUrl(item.poster_url, `${label} poster image`, IMAGE_EXTENSIONS);
+  } else if (item.poster_url !== undefined && item.poster_url !== null && item.poster_url !== "") {
+    throw new ValidationError(`${label}: poster_url is only for video`);
+  }
+  let captionsUrl: string | null = null;
+  if (item.captions_url !== undefined && item.captions_url !== null && item.captions_url !== "") {
+    if (kind !== "video") throw new ValidationError(`${label}: captions_url is only for video`);
+    captionsUrl = parseMediaUrl(item.captions_url, `${label} captions`, CAPTION_EXTENSIONS);
+  }
+  const alt = optionalMediaText(item.alt, `${label} description (alt)`, LIMITS.mediaAlt, true)!;
+  const credit = optionalMediaText(item.credit, `${label} credit`, LIMITS.mediaCredit, false);
+  if (item.illustrative !== undefined && typeof item.illustrative !== "boolean") {
+    throw new ValidationError(`${label}: illustrative must be true or false`);
+  }
+  checkComplianceText(`${label} description`, alt, receiptEligible);
+  checkComplianceText(`${label} credit`, credit, receiptEligible);
+  return {
+    kind,
+    url,
+    poster_url: posterUrl,
+    alt,
+    credit,
+    illustrative: item.illustrative === true,
+    captions_url: captionsUrl,
+  };
+}
+
+export function parseScenes(raw: unknown, receiptEligible: boolean): StoryScene[] {
+  if (raw === null) return [];
+  if (!Array.isArray(raw)) throw new ValidationError("Scenes must be a list");
+  if (raw.length > LIMITS.scenesMax) throw new ValidationError(`At most ${LIMITS.scenesMax} scenes`);
+  return raw.map((entry, index) => {
+    const label = `Scene ${index + 1}`;
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw new ValidationError(`${label} must be an object`);
+    const scene = entry as Record<string, unknown>;
+    const media = parseMediaAsset(scene.media ?? undefined, `${label} media`, receiptEligible);
+    if (!media) throw new ValidationError(`${label} needs media`);
+    const heading = optionalMediaText(scene.heading, `${label} heading`, LIMITS.sceneHeading, true)!;
+    const body = optionalMediaText(scene.body, `${label} text`, LIMITS.sceneBody, false);
+    checkComplianceText(`${label} heading`, heading, receiptEligible);
+    checkComplianceText(`${label} text`, body, receiptEligible);
+    return { media, heading, body };
+  });
+}
+
+/** Writes that set media must carry the consent attestation. */
+export function requireMediaConsent(body: Record<string, unknown>): void {
+  if (body.media_consent_confirmed !== true) {
+    throw new ValidationError(
+      "Confirm that everyone identifiable in this media has agreed to appear and that you have the right to use it (media_consent_confirmed).",
+    );
+  }
+}
+
+export function readMedia(stored: string | null | undefined): MediaAsset | null {
+  if (!stored) return null;
+  try {
+    const parsed = JSON.parse(stored);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as MediaAsset : null;
+  } catch {
+    return null;
+  }
+}
+
+export function readScenes(stored: string | null | undefined): StoryScene[] {
+  try {
+    const parsed = JSON.parse(stored ?? "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function mediaTexts(media: MediaAsset | null): Array<string | null> {
+  return media ? [media.alt, media.credit] : [];
 }
 
 export const CRA_BN_PATTERN = /^\d{9}RR\d{4}$/;
@@ -297,7 +453,13 @@ export function missingForPublic(row: FundraisingRow | null): string[] {
   if (!row || row.charity_status === "unknown") missing.push("charity_status");
   // Wording saved while the org was a verified charity must not stay public after verification is cleared.
   if (row && hasStaleTaxWording(
-    [row.purpose, row.cost_context, ...readSuggestedAmounts(row.suggested_amounts).map((amount) => amount.label)],
+    [
+      row.purpose,
+      row.cost_context,
+      ...readSuggestedAmounts(row.suggested_amounts).map((amount) => amount.label),
+      ...mediaTexts(readMedia(row.hero_media)),
+      ...readScenes(row.scenes).flatMap((scene) => [scene.heading, scene.body, ...mediaTexts(scene.media)]),
+    ],
     isReceiptEligible(row),
   )) missing.push("remove_tax_wording");
   return missing;
@@ -305,7 +467,10 @@ export function missingForPublic(row: FundraisingRow | null): string[] {
 
 /** A campaign is shown publicly only if its text is still compliant for the org's current status. */
 export function campaignTextCompliant(campaign: CampaignRow, row: FundraisingRow | null): boolean {
-  return !hasStaleTaxWording([campaign.title, campaign.summary, campaign.story], isReceiptEligible(row));
+  return !hasStaleTaxWording(
+    [campaign.title, campaign.summary, campaign.story, campaign.cover_line, ...mediaTexts(readMedia(campaign.cover_media))],
+    isReceiptEligible(row),
+  );
 }
 
 export function isPublic(row: FundraisingRow | null): row is FundraisingRow {
@@ -381,6 +546,8 @@ export function serializeCampaignSummary(orgSlug: string, campaign: CampaignRow)
     ends_at: campaign.ends_at,
     status: campaign.status,
     donate_href: donateHref(orgSlug, { campaignId: campaign.id }),
+    cover_media: readMedia(campaign.cover_media),
+    cover_line: campaign.cover_line,
   };
 }
 
@@ -404,6 +571,8 @@ export function serializePublicProfile(org: OrgRow, row: FundraisingRow, campaig
     receipt_eligible: receiptEligible,
     cra_business_number: receiptEligible ? row.cra_business_number : null,
     disclosure: buildDisclosure(org.name, row),
+    hero_media: readMedia(row.hero_media),
+    scenes: readScenes(row.scenes),
     campaigns: campaigns.map((campaign) => serializeCampaignSummary(org.slug, campaign)),
     updated_at: row.updated_at,
   };
@@ -447,6 +616,8 @@ export async function loadManageView(env: Env, org: OrgRow, profileId: number) {
     cost_context: row?.cost_context ?? null,
     contact_email: row?.contact_email ?? null,
     suggested_amounts: readSuggestedAmounts(row?.suggested_amounts),
+    hero_media: readMedia(row?.hero_media),
+    scenes: readScenes(row?.scenes),
     charity_status: row?.charity_status ?? "unknown",
     charity_verified_at: row?.charity_verified_at ?? null,
     cra_business_number: row?.cra_business_number ?? null,
@@ -466,7 +637,8 @@ export async function loadCampaignDetail(env: Env, campaign: CampaignRow, org: O
   ).bind(campaign.id).all();
   const fallbackRow = row ?? ({
     organization_id: org.id, enabled: 0, donation_url: null, monthly_donation_url: null, purpose: null,
-    cost_context: null, contact_email: null, suggested_amounts: "[]", charity_status: "unknown",
+    cost_context: null, contact_email: null, suggested_amounts: "[]", hero_media: null, scenes: "[]",
+    media_consent_by: null, media_consent_at: null, charity_status: "unknown",
     cra_business_number: null, charity_verified_at: null, ab_cfa_registered: 0, updated_at: "",
   } satisfies FundraisingRow);
   return {
@@ -492,11 +664,15 @@ export interface CampaignInput {
   starts_at?: string | null;
   ends_at?: string | null;
   status?: CampaignStatus;
+  cover_media?: string | null;     // JSON-serialized MediaAsset
+  cover_line?: string | null;
+  media_consent_by?: number;
+  media_consent_at?: string;
 }
 
 export function parseCampaignInput(
   body: Record<string, unknown>,
-  options: { receiptEligible: boolean; allowedStatuses: CampaignStatus[] },
+  options: { receiptEligible: boolean; allowedStatuses: CampaignStatus[]; profileId: number },
 ): CampaignInput {
   const input: CampaignInput = {};
   const title = optionalText(body, "title", LIMITS.title, "Title");
@@ -524,9 +700,21 @@ export function parseCampaignInput(
     }
     input.status = status as CampaignStatus;
   }
+  const coverLine = optionalText(body, "cover_line", LIMITS.coverLine, "Cover line");
+  if (coverLine !== undefined) input.cover_line = coverLine;
+  if ("cover_media" in body) {
+    const cover = parseMediaAsset(body.cover_media, "Cover media", options.receiptEligible);
+    if (cover) {
+      requireMediaConsent(body);
+      input.media_consent_by = options.profileId;
+      input.media_consent_at = sqliteNow();
+    }
+    input.cover_media = cover ? JSON.stringify(cover) : null;
+  }
   checkComplianceText("Title", input.title, options.receiptEligible);
   checkComplianceText("Summary", input.summary, options.receiptEligible);
   checkComplianceText("Story", input.story, options.receiptEligible);
+  checkComplianceText("Cover line", input.cover_line, options.receiptEligible);
   return input;
 }
 

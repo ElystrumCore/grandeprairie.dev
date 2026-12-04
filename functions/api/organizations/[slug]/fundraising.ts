@@ -11,8 +11,12 @@ import {
   optionalText,
   parseDonationUrl,
   parseEmail,
+  parseMediaAsset,
+  parseScenes,
   parseSuggestedAmounts,
   readJsonObject,
+  requireMediaConsent,
+  sqliteNow,
   ValidationError,
   viewerProfileId,
 } from "../../../lib/fundraising";
@@ -56,6 +60,22 @@ export const onRequestPut: PagesFunction<Env> = async ({ params, env, data, requ
       const amounts = parseSuggestedAmounts(body.suggested_amounts);
       amounts.forEach((amount, index) => checkComplianceText(`Suggested amount ${index + 1}`, amount.label, receiptEligible));
       fields.suggested_amounts = JSON.stringify(amounts);
+    }
+    let mediaSet = false;
+    if ("hero_media" in body) {
+      const hero = parseMediaAsset(body.hero_media, "Hero media", receiptEligible);
+      fields.hero_media = hero ? JSON.stringify(hero) : null;
+      mediaSet ||= hero !== null;
+    }
+    if ("scenes" in body) {
+      const scenes = parseScenes(body.scenes, receiptEligible);
+      fields.scenes = JSON.stringify(scenes);
+      mediaSet ||= scenes.length > 0;
+    }
+    if (mediaSet) {
+      requireMediaConsent(body);
+      fields.media_consent_by = profileId;
+      fields.media_consent_at = sqliteNow();
     }
     if (Object.keys(fields).length === 0) throw new ValidationError("No valid fields to update");
 

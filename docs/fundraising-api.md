@@ -1,7 +1,7 @@
 # Fundraising API contract (v1.1)
 
 Status: **v1 implemented** on branch `feat/fundraising-backend` (Claude, PR #14); 80 local end-to-end checks pass against `wrangler pages dev`.
-**v1.1 (media fields, marked `v1.1` below) is contract only; the backend is not implemented yet.** Every v1.1 change is additive, so v1 clients keep working.
+**v1.1 (media fields, marked `v1.1` below) is implemented too.** Every v1.1 change is additive, so v1 clients keep working.
 Frontend: Codex. Change this file first if the contract has to move; both sides build to it.
 
 ## Why v1 is "link out", not on-site payments
@@ -170,7 +170,7 @@ The server checks these on every write and returns `400 { error }` on failure.
   - `kind: "image"`, and every `poster_url`: `.jpg`, `.jpeg`, `.png`, `.webp`, `.avif`.
   - `kind: "video"`: `.mp4` or `.webm`. Use a short muted loop, not a long film. HLS/Stream embeds aren't accepted yet.
   - `captions_url`: `.vtt`, and only allowed on video.
-- **Video needs a `poster_url`.** It's what visitors with reduced motion, data saver or a failed load see.
+- **Video needs a `poster_url`.** It's what visitors with reduced motion, data saver or a failed load see. On an image, `poster_url` and `captions_url` must be `null` or omitted.
 - **`alt` is required** on every asset (1–200 characters). For a video, describe the scene.
 - **Consent attestation.** Every write that sets or changes media must include `"media_consent_confirmed": true` in the request body: *"Everyone identifiable in this media has agreed to appear, and we have the right to use it."* Without it the write fails. The server records who confirmed it and when; that record isn't returned publicly.
 - **Honesty.** Set `illustrative: true` for stock or representative media. When it's true the UI shows an "Illustrative" label beside the credit. Stock or AI-generated people must never be presented as the people helped.
