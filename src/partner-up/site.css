@@ -243,3 +243,14 @@ summary:hover { text-decoration: underline; text-underline-offset: .25em; }
 .paw-levels li.top .level-name, .paw-levels li.top .level-range { color: white; }
 .paw-levels .level-name { font-weight: 700; font-size: 1.1rem; }
 .paw-levels .level-range { color: var(--muted); }
+.service-area { margin: 2rem 0 0; max-width: 19rem; }
+.area-map { display: block; width: 100%; height: auto; }
+.area-map .province { fill: var(--mist); stroke: var(--line); stroke-width: 1.5; }
+.area-map .area { fill: var(--red); fill-opacity: .16; stroke: var(--red); stroke-width: 2; stroke-linejoin: round; }
+.area-map .town circle { fill: var(--blue); }
+.area-map .town.main circle { fill: var(--red); }
+.area-map .town.outside circle { fill: var(--muted); }
+.area-map text { font: 600 11px "Source Sans 3", system-ui, sans-serif; fill: var(--ink, #1c1d3a); }
+.area-map .town.outside text { fill: var(--muted); font-weight: 400; }
+.area-map .label { font-size: 12px; letter-spacing: .2em; fill: var(--muted); font-weight: 400; }
+.service-area figcaption { margin-top: .75rem; font-size: .95rem; max-width: 40ch; }
