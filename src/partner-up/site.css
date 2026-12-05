@@ -254,3 +254,23 @@ summary:hover { text-decoration: underline; text-underline-offset: .25em; }
 .area-map .town.outside text { fill: var(--muted); font-weight: 400; }
 .area-map .label { font-size: 12px; letter-spacing: .2em; fill: var(--muted); font-weight: 400; }
 .service-area figcaption { margin-top: .75rem; font-size: .95rem; max-width: 40ch; }
+
+/* Foundation photos (supplied 2026-12-04) */
+.hero-art img.hero-photo { width: min(64%, 19rem); aspect-ratio: 900 / 1030; height: auto; object-fit: cover; border-radius: 1.1rem; box-shadow: 14px 14px 0 var(--red); }
+.cost-fact { margin: 1.1rem 0 1.2rem; max-width: 34ch; color: var(--muted); }
+.cost-fact strong { display: block; font: 400 clamp(1.9rem, 3vw, 2.6rem)/1.1 "DM Serif Text", "Partner Serif Fallback", Georgia, serif; color: var(--red); }
+.help-photo, .community-photo { margin: 1.5rem 0; }
+.help-photo img, .community-photo img { display: block; width: 100%; max-width: 22rem; height: auto; border-radius: var(--radius-sm); }
+.community-photo figcaption { margin-top: .5rem; font-size: .9rem; color: var(--muted); }
+@media (max-width: 700px) {
+  .hero-art img.hero-photo { width: min(62%, 13rem); max-height: none; box-shadow: 10px 10px 0 var(--red); }
+  .hero-art { height: auto; min-height: 0; padding: .5rem 10px 1.75rem 0; }
+}
+.support .cost-fact { color: rgb(255 255 255 / .82); }
+.support .cost-fact strong { color: #fff; }
+.community-lead { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 18rem); gap: clamp(1.5rem, 5vw, 4rem); align-items: center; }
+.community-lead .community-photo { margin: 0; }
+@media (max-width: 700px) {
+  .community-lead { grid-template-columns: minmax(0, 1fr); }
+  .community-lead .community-photo img { max-width: 100%; }
+}
