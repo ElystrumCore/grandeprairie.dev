@@ -12,16 +12,15 @@ if (topics && subscribe && hint) {
   const recipient = subscribe.href.split("?")[0];
   const updateDraft = () => {
     const selected = Array.from(topics.querySelectorAll<HTMLInputElement>("input:checked"), input => input.value);
+    // The link always stays a real, focusable link; with no topics it opens a plain request.
     if (selected.length === 0) {
-      subscribe.removeAttribute("href");
-      subscribe.setAttribute("aria-disabled", "true");
-      hint.textContent = "Choose at least one topic to prepare your email.";
+      subscribe.href = `${recipient}?subject=Subscription%20request`;
+      hint.textContent = "No topics chosen. Opens a plain subscription email for you to review and send.";
       return;
     }
 
     const body = `Hello Partner Up Foundation,\n\nPlease send me email updates about: ${selected.join(", ")}.\n\nThank you!`;
     subscribe.href = `${recipient}?subject=Subscription%20request&body=${encodeURIComponent(body)}`;
-    subscribe.removeAttribute("aria-disabled");
     hint.textContent = "Opens an email draft for you to review and send.";
   };
 
@@ -36,38 +35,71 @@ const address = document.querySelector("#updates-address")?.textContent;
 const feedback = document.querySelector("#copy-feedback");
 if (copyButton && address && feedback) enableCopy(copyButton, address, feedback);
 
+// Keep in step with the menu breakpoint in site.css (@media (max-width: 700px)).
+const MENU_QUERY = "(max-width: 700px)";
+const header = document.querySelector<HTMLElement>(".site-header");
 const menu = document.querySelector<HTMLDialogElement>("#mobile-nav");
 const toggle = document.querySelector<HTMLButtonElement>(".menu-toggle");
-if (menu && toggle) {
-  const mobile = matchMedia("(max-width: 520px)");
-  const links = Array.from(menu.querySelectorAll<HTMLAnchorElement>("a"));
-  const close = menu.querySelector<HTMLButtonElement>(".menu-close")!;
+const close = menu?.querySelector<HTMLButtonElement>(".menu-close");
+if (menu && toggle && close && header) {
+  const mobile = matchMedia(MENU_QUERY);
+  // The sheet starts where the header is, so the concept banner above stays whole and dimmed.
+  // When that would leave too little room (short screens, high zoom), it covers the whole screen.
+  const placeSheet = () => {
+    const top = Math.max(0, Math.round(header.getBoundingClientRect().top));
+    menu.style.setProperty("--sheet-top", (innerHeight - top < 400 ? 0 : top) + "px");
+  };
+  const focusables = () => Array.from(menu.querySelectorAll<HTMLElement>("a[href], button"));
+  let chosen: HTMLAnchorElement | null = null;
+
   toggle.addEventListener("click", () => {
+    placeSheet();
     menu.showModal();
     toggle.setAttribute("aria-expanded", "true");
-    links[0]?.focus();
+    close.focus();
+    // Hiding the page scrollbar can re-wrap the banner and move the header.
+    requestAnimationFrame(placeSheet);
   });
+  const onResize = () => { if (menu.open) placeSheet(); };
+  addEventListener("resize", onResize);
+  addEventListener("orientationchange", onResize);
   menu.addEventListener("close", () => {
     toggle.setAttribute("aria-expanded", "false");
-    if (mobile.matches) toggle.focus({ preventScroll: true });
+    menu.style.removeProperty("--sheet-top");
+    const target = chosen?.hash ? document.querySelector<HTMLElement>(chosen.hash) : null;
+    if (target) {
+      // A chosen destination keeps keyboard focus where the page landed.
+      const heading = target === document.body ? document.querySelector<HTMLElement>("h1") : target.querySelector<HTMLElement>("h1, h2");
+      const focusTarget = heading ?? target;
+      if (!focusTarget.hasAttribute("tabindex")) focusTarget.setAttribute("tabindex", "-1");
+      focusTarget.focus({ preventScroll: true });
+    } else if (!chosen && mobile.matches) {
+      toggle.focus({ preventScroll: true });
+    }
+    chosen = null;
   });
   close.addEventListener("click", () => menu.close());
   menu.addEventListener("click", event => {
     if (!(event.target instanceof Element)) return;
-    if (event.target.closest("a")) menu.close();
-    else if (event.target === menu) {
+    const link = event.target.closest("a");
+    if (link) {
+      chosen = link;
+      menu.close();
+    } else if (event.target === menu) {
       const box = menu.getBoundingClientRect();
       if (event.clientY < box.top || event.clientY >= box.bottom) menu.close();
     }
   });
   menu.addEventListener("keydown", event => {
     if (event.key !== "Tab") return;
-    if (event.shiftKey && document.activeElement === links[0]) {
+    const items = focusables();
+    const first = items[0], last = items[items.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
       event.preventDefault();
-      close.focus();
-    } else if (!event.shiftKey && document.activeElement === close) {
+      last?.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
       event.preventDefault();
-      links[0]?.focus();
+      first?.focus();
     }
   });
   mobile.addEventListener("change", () => {
@@ -75,14 +107,13 @@ if (menu && toggle) {
   });
 }
 
-const header = document.querySelector<HTMLElement>(".site-header");
 const sentinel = document.querySelector(".header-sentinel");
 const footer = document.querySelector("footer");
 if (header && sentinel && footer && "IntersectionObserver" in window) {
   const sections = Array.from(document.querySelectorAll<HTMLElement>(
     ".hero, #donate, #community, #supporters, #sponsor, #get-involved, #about, #service-dogs, #faq, #updates"
   ));
-  const links = document.querySelectorAll<HTMLAnchorElement>(".desktop-nav a, #mobile-nav a[href^='#']");
+  const links = document.querySelectorAll<HTMLAnchorElement>(".desktop-nav a, #mobile-nav .sheet-nav a");
   let observers: IntersectionObserver[] = [];
 
   const observe = () => {
