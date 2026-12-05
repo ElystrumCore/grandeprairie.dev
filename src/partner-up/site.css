@@ -62,7 +62,7 @@ html { scroll-padding-top: calc(var(--header-h) + 16px); }
 .brand { gap: .65rem; margin-right: auto; text-decoration: none; white-space: nowrap; color: var(--blue); font-weight: 800; font-size: 1.25rem; line-height: 1.05; letter-spacing: -.01em; }
 .brand img { width: 44px; height: 44px; object-fit: contain; filter: contrast(1.15); }
 .brand small { display: block; margin-top: .22rem; font-size: .72rem; line-height: 1; font-weight: 700; letter-spacing: .09em; color: var(--red); text-transform: uppercase; }
-.desktop-nav { display: grid; grid-template-columns: 5.45em 4.9em 3.5em 3.65em; gap: clamp(.65rem, 2vw, 1.75rem); }
+.desktop-nav { display: grid; grid-template-columns: repeat(4, auto); gap: clamp(.65rem, 2vw, 1.75rem); }
 .desktop-nav a, #mobile-nav a { display: flex; align-items: center; min-height: 44px; font-weight: 600; text-decoration: none; text-underline-offset: .45em; text-decoration-thickness: 2px; }
 .desktop-nav a:hover, #mobile-nav a:hover, nav a[aria-current="location"] { text-decoration-line: underline; }
 nav a[aria-current="location"], #mobile-nav a[aria-current="location"] { text-decoration: underline 2px var(--red); text-underline-offset: .45em; }
@@ -243,16 +243,22 @@ summary:hover { text-decoration: underline; text-underline-offset: .25em; }
 .paw-levels li.top .level-name, .paw-levels li.top .level-range { color: white; }
 .paw-levels .level-name { font-weight: 700; font-size: 1.1rem; }
 .paw-levels .level-range { color: var(--muted); }
-.service-area { margin: 2rem 0 0; max-width: 19rem; }
-.area-map { display: block; width: 100%; height: auto; }
-.area-map .province { fill: var(--mist); stroke: var(--line); stroke-width: 1.5; }
-.area-map .area { fill: var(--red); fill-opacity: .16; stroke: var(--red); stroke-width: 2; stroke-linejoin: round; }
-.area-map .town circle { fill: var(--blue); }
-.area-map .town.main circle { fill: var(--red); }
-.area-map .town.outside circle { fill: var(--muted); }
-.area-map text { font: 600 11px "Source Sans 3", system-ui, sans-serif; fill: var(--ink, #1c1d3a); }
-.area-map .town.outside text { fill: var(--muted); font-weight: 400; }
-.area-map .label { font-size: 12px; letter-spacing: .2em; fill: var(--muted); font-weight: 400; }
+.service-area { margin: 2rem 0 0; max-width: 30rem; }
+.map-stack { position: relative; border-radius: var(--radius-sm); overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
+.map-stack img { display: block; width: 100%; height: auto; }
+.map-overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
+.map-overlay .province { fill: none; stroke: #6e6f86; stroke-width: 2.5; stroke-dasharray: 10 7; }
+.map-overlay .area { fill: var(--red); fill-opacity: .15; stroke: var(--red); stroke-width: 4; stroke-linejoin: round; }
+.map-overlay text { font: 600 30px "Source Sans 3", system-ui, sans-serif; fill: var(--ink); stroke: rgb(255 255 255 / .9); stroke-width: 7px; stroke-linejoin: round; paint-order: stroke; }
+.map-overlay .place circle { fill: var(--blue); stroke: white; stroke-width: 3; }
+.map-overlay .place.main circle { fill: var(--red); }
+.map-overlay .place.main text { font-size: 36px; font-weight: 700; fill: var(--red); }
+.map-overlay .place.outside circle { fill: #76778c; }
+.map-overlay .place.outside text { fill: var(--muted); font-weight: 400; }
+.map-overlay .region { font-size: 22px; font-weight: 600; letter-spacing: .22em; fill: #6e6f86; }
+.map-overlay .region.big { font-size: 38px; letter-spacing: .3em; }
+.map-overlay .water { font-size: 24px; font-style: italic; font-weight: 400; fill: #2f5f88; }
+.map-credit { display: block; margin-top: .35rem; font-size: .8rem; color: var(--muted); }
 .service-area figcaption { margin-top: .75rem; font-size: .95rem; max-width: 40ch; }
 
 /* Foundation photos (supplied 2026-12-04) */
@@ -278,10 +284,10 @@ summary:hover { text-decoration: underline; text-underline-offset: .25em; }
 /* Awareness, FAQ, footer brand */
 .privacy-note { margin: .4rem 0 0; color: var(--muted); font-size: .92rem; }
 .aware { background: var(--blush); }
-.aware h2 { max-width: none; }
+.aware h2 { max-width: none; margin-bottom: 2rem; }
 .aware-lede { max-width: 56ch; margin: .8rem 0 2rem; }
 .aware-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(1rem, 2.5vw, 1.75rem); }
-.aware-grid article { display: flex; flex-direction: column; align-items: flex-start; padding: clamp(1.25rem, 2.5vw, 1.9rem); border-radius: var(--radius-sm); background: white; border-top: 5px solid var(--red); }
+.aware-grid article { display: flex; flex-direction: column; align-items: flex-start; padding-top: 1.1rem; border-top: 3px solid var(--red); }
 .aware-grid h3 { font: 400 1.6rem/1.15 "DM Serif Text", "Partner Serif Fallback", Georgia, serif; color: var(--blue); margin: 0 0 .75rem; }
 .aware-grid p { margin: 0 0 .8rem; }
 .aware-grid .textlink { margin-top: auto; }
@@ -306,4 +312,14 @@ footer .footer-note { text-align: right; }
 @media (max-width: 900px) {
   footer.wrap { grid-template-columns: minmax(0, 1fr); align-items: start; }
   footer .footer-note { text-align: left; }
+}
+.thanks-note strong { color: var(--ink); }
+.support .cost-fact strong { display: inline; font: inherit; font-weight: 700; color: #fff; }
+.levels h2 { margin-bottom: 1.5rem; }
+@media (max-width: 700px) {
+  .map-overlay text { font-size: 36px; stroke-width: 8px; }
+  .map-overlay .place.main text { font-size: 42px; }
+  .map-overlay .region { font-size: 26px; }
+  .map-overlay .region.big { font-size: 42px; }
+  .map-overlay .water { font-size: 28px; }
 }

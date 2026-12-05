@@ -80,7 +80,7 @@ const sentinel = document.querySelector(".header-sentinel");
 const footer = document.querySelector("footer");
 if (header && sentinel && footer && "IntersectionObserver" in window) {
   const sections = Array.from(document.querySelectorAll<HTMLElement>(
-    ".hero, #donate, #community, #get-involved, #about, #updates"
+    ".hero, #donate, #community, #supporters, #sponsor, #get-involved, #about, #service-dogs, #faq, #updates"
   ));
   const links = document.querySelectorAll<HTMLAnchorElement>(".desktop-nav a, #mobile-nav a[href^='#']");
   let observers: IntersectionObserver[] = [];
@@ -91,10 +91,13 @@ if (header && sentinel && footer && "IntersectionObserver" in window) {
     const line = Math.round(headerHeight + (innerHeight - headerHeight) * .35);
     const update = () => {
       const current = sections.findLast(section => section.getBoundingClientRect().top <= line);
-      const id = footer.getBoundingClientRect().bottom <= innerHeight + 1
-        ? "updates" : current?.id === "get-involved" ? "donate" : current?.id;
+      const id = footer.getBoundingClientRect().bottom <= innerHeight + 1 ? "updates" : current?.id;
+      // Sections without their own desktop link highlight the nearest one.
+      const alias: Record<string, string> = { "get-involved": "donate", sponsor: "supporters", "service-dogs": "about", faq: "about" };
       for (const link of links) {
-        if (id && link.hash === "#" + id) link.setAttribute("aria-current", "location");
+        const inDesktop = link.closest(".desktop-nav") !== null;
+        const target = inDesktop && id && alias[id] ? alias[id] : id;
+        if (target && link.hash === "#" + target) link.setAttribute("aria-current", "location");
         else link.removeAttribute("aria-current");
       }
     };

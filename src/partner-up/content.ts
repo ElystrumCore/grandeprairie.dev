@@ -193,7 +193,7 @@ export function renderFoundationContent(content: FoundationContent = approvedCon
     figure.append(photo, element("figcaption", story.caption));
     const article = document.querySelector("#sherlock-bones");
     article?.append(figure);
-    if (story.postUrl) article?.append(link("See the foundation’s event post", story.postUrl));
+    if (story.postUrl) article?.append(link("See our event post", story.postUrl));
   }
   renderTrust(content);
   renderDirectGiving(content);
@@ -202,8 +202,11 @@ export function renderFoundationContent(content: FoundationContent = approvedCon
     details.name = "support";
     const body = element("div");
     body.append(element("p", content.bottleDrive.instructions), link("Bottle drop-off details", content.bottleDrive.detailsUrl));
-    details.append(element("summary", "Donate your bottles"), body);
-    document.querySelector(".support-choices")?.append(details);
+    details.id = "bottles";
+    details.append(element("summary", "Donate bottles year round"), body);
+    const existing = document.querySelector("#bottles");
+    if (existing) existing.replaceWith(details);
+    else document.querySelector(".support-choices")?.append(details);
   }
   if (content.signupUrl) {
     document.querySelector(".subscribe")?.replaceChildren(link("Sign up for email updates", content.signupUrl, "button primary"));
