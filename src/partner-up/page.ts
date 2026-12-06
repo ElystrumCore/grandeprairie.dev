@@ -1,7 +1,9 @@
 import { enableCopy } from "./clipboard";
 import { renderFoundationContent } from "./content";
+import { startHeroSlideshow } from "./hero";
 
 renderFoundationContent();
+startHeroSlideshow();
 
 // The email draft works in the downloadable preview as well as on Pages.
 const topics = document.querySelector<HTMLFieldSetElement>("#topics");
