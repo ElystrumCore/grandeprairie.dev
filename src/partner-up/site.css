@@ -508,3 +508,5 @@ p, summary, .supporter-role, .route-links a, .concept-banner { text-wrap: pretty
   article, li, figure, details, .giving-contact { break-inside: avoid; }
   h2, h3 { break-after: avoid; }
 }
+
+.footer-note .privacy-line { margin: .5rem 0 0; font-size: .85rem; color: var(--muted); max-width: 46ch; }
