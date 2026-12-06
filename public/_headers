@@ -46,3 +46,23 @@
 
 /partner-up/fonts/*
   Cache-Control: public, max-age=2592000
+
+/builder-offer
+  X-Frame-Options: DENY
+  Content-Security-Policy: default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'none'
+  Referrer-Policy: no-referrer
+  Cache-Control: no-store
+
+/builder-offer.html
+  X-Frame-Options: DENY
+  Content-Security-Policy: default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'none'
+  Referrer-Policy: no-referrer
+  Cache-Control: no-store
+
+/builder-offer-version.json
+  Access-Control-Allow-Origin: https://grandeprairie-builder-exchange.elystrumcore.chatgpt.site
+  Cache-Control: no-store
+  X-Content-Type-Options: nosniff
+
+/builder-offer*
+  X-Robots-Tag: noindex, nofollow

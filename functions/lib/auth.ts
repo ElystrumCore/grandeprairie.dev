@@ -58,6 +58,8 @@ export function validateReturnTo(returnTo: string | null): string {
   if (!returnTo) return "/";
   if (returnTo.includes("//") || returnTo.includes("\\")) return "/";
   if (!returnTo.startsWith("/")) return "/";
+  // The first-party builder sign-in window only accepts one of the three published request IDs.
+  if (/^\/builder-offer(?:\.html)?\?request=[123]$/.test(returnTo)) return returnTo;
   const isAllowed = SAFE_RETURN_PREFIXES.some(
     prefix => returnTo === prefix || returnTo.startsWith(prefix + "/") || returnTo.startsWith(prefix + "?"),
   );

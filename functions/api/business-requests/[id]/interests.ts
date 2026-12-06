@@ -9,23 +9,40 @@ export const onRequestPost: PagesFunction<Env> = async ({ params, env, request, 
   const user = (data as { user?: { profileId: number } }).user;
   if (!user) return new Response("Unauthorized", { status: 401 });
 
-  const body = await request.json<{ note?: string }>();
   const requestId = Number(params.id);
+  if (!Number.isSafeInteger(requestId) || requestId <= 0) {
+    return Response.json({ error: "Invalid business request id." }, { status: 400 });
+  }
+  if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+    return Response.json({ error: "Send an application/json body." }, { status: 400 });
+  }
+  const body: unknown = await request.json().catch(() => null);
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return Response.json({ error: "Expected an offer object." }, { status: 400 });
+  }
+  const note = "note" in body ? body.note : undefined;
+  if (note !== undefined && (typeof note !== "string" || note.length > 1500)) {
+    return Response.json({ error: "The note must be text of at most 1500 characters." }, { status: 400 });
+  }
 
-  // Check request exists
-  const br = await env.DB.prepare("SELECT business_name, category FROM business_requests WHERE id = ?")
-    .bind(requestId).first<{ business_name: string; category: string }>();
+  // D1 batches execute as a single transaction. The request state we report
+  // and the write share one snapshot, including when two tabs submit at once.
+  const [lookup, write] = await env.DB.batch<{ business_name: string; category: string; status: string }>([
+    env.DB.prepare("SELECT business_name, category, status FROM business_requests WHERE id = ?").bind(requestId),
+    env.DB.prepare(
+      `INSERT INTO business_request_interests (business_request_id, profile_id, note)
+       SELECT id, ?, ? FROM business_requests WHERE id = ? AND status IS NOT 'completed'
+       ON CONFLICT(business_request_id, profile_id) DO NOTHING`
+    ).bind(user.profileId, note ?? null, requestId),
+  ]);
+  const br = lookup.results[0];
   if (!br) return new Response("Not found", { status: 404 });
-
-  // Check duplicate
-  const existing = await env.DB.prepare(
-    "SELECT id FROM business_request_interests WHERE business_request_id = ? AND profile_id = ?"
-  ).bind(requestId, user.profileId).first();
-  if (existing) return Response.json({ error: "Already expressed interest" }, { status: 409 });
-
-  await env.DB.prepare(
-    "INSERT INTO business_request_interests (business_request_id, profile_id, note) VALUES (?, ?, ?)"
-  ).bind(requestId, user.profileId, body.note ?? null).run();
+  if (br.status === "completed") {
+    return Response.json({ code: "request_closed", error: "This request is closed." }, { status: 409 });
+  }
+  if (write.meta.changes === 0) {
+    return Response.json({ code: "already_interested", error: "Already expressed interest" }, { status: 409 });
+  }
 
   // Get profile name for notifications
   const profile = await env.DB.prepare("SELECT name FROM profiles WHERE id = ?")
