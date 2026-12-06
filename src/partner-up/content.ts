@@ -22,7 +22,8 @@ interface FoundationEvent {
   photo?: Photo;
 }
 interface FoundationContent {
-  story?: TeamStory;
+  story?: TeamStory; // Replaces the static Bomber and Joanne section.
+  storyPhoto?: Photo; // Adds a photo to the static Bomber and Joanne section instead.
   people?: Person[];
   sherlockBones?: { photo: Photo; caption: string; postUrl?: string };
   societyRegistration?: string;
@@ -33,7 +34,7 @@ interface FoundationContent {
   cheque?: { payee: string; mailingAddress: string };
   signupUrl?: string; // Foundation-owned subscription form
   bottleDrive?: { instructions: string; detailsUrl: string };
-  sponsors?: { name: string; logo: Photo }[];
+  // Sponsors are listed statically in #supporters (the Paw sponsor wall), so there is no slot here.
 }
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, className?: string) {
@@ -81,12 +82,13 @@ function renderStory(story: TeamStory) {
   } else {
     section.append(picture(story.photo));
   }
-  document.querySelector("#team-story")?.append(section);
+  // The approved story takes the place of the static one, so the page never shows two.
+  document.querySelector("#team-story")?.replaceChildren(section);
 }
 
 function renderTrust(content: FoundationContent) {
-  const { people, societyRegistration, founded, allocation, sponsors } = content;
-  if (!people?.length && !societyRegistration && !founded && !allocation && !sponsors?.length) return;
+  const { people, societyRegistration, founded, allocation } = content;
+  if (!people?.length && !societyRegistration && !founded && !allocation) return;
   const section = element("section", undefined, "wrap section-space");
   section.append(element("h2", "Who we are"));
   if (founded) section.append(element("p", "Founded in " + founded));
@@ -98,16 +100,6 @@ function renderTrust(content: FoundationContent) {
       const item = element("li");
       if (person.photo) item.append(picture(person.photo));
       item.append(element("strong", person.name), element("div", person.role));
-      list.append(item);
-    }
-    section.append(list);
-  }
-  if (sponsors?.length) {
-    section.append(element("h3", "Our community partners"));
-    const list = element("ul", undefined, "people");
-    for (const sponsor of sponsors) {
-      const item = element("li");
-      item.append(picture(sponsor.logo), element("span", sponsor.name));
       list.append(item);
     }
     section.append(list);
@@ -184,6 +176,9 @@ function renderDirectGiving({ interac, cheque }: FoundationContent) {
 
 export function renderFoundationContent(content: FoundationContent = approvedContent) {
   if (content.story) renderStory(content.story);
+  else if (content.storyPhoto) {
+    document.querySelector("#team-story .profile-story > div:first-child")?.append(picture(content.storyPhoto));
+  }
   if (content.event) renderEvent(content.event);
   if (content.sherlockBones) {
     const story = content.sherlockBones;

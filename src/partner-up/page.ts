@@ -150,3 +150,26 @@ if (header && sentinel && footer && "IntersectionObserver" in window) {
   window.addEventListener("resize", observe);
   observe();
 }
+
+// Printing: CSS cannot open a closed <details>, so open them all for print (FAQ answers, the
+// ways to support and the review notes inside them) and restore them afterwards.
+let closedForPrint: HTMLDetailsElement[] = [];
+addEventListener("beforeprint", () => {
+  // Added to, not replaced: a second beforeprint must not forget the ones opened by the first.
+  const closed = Array.from(document.querySelectorAll<HTMLDetailsElement>("details:not([open])"));
+  closedForPrint.push(...closed);
+  // Exclusive accordions (details[name]) close each other, so drop the name while printing.
+  for (const details of closed) {
+    details.dataset.printName = details.name;
+    details.removeAttribute("name");
+    details.open = true;
+  }
+});
+addEventListener("afterprint", () => {
+  for (const details of closedForPrint) {
+    details.open = false;
+    if (details.dataset.printName) details.name = details.dataset.printName;
+    delete details.dataset.printName;
+  }
+  closedForPrint = [];
+});

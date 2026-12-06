@@ -11,7 +11,8 @@ export function enableCopy(button: HTMLButtonElement, value: string, status: Ele
       await navigator.clipboard.writeText(value);
       button.textContent = "Copied";
       setTimeout(() => { status.textContent = " Address copied."; }, 100);
-      reset = setTimeout(() => { button.textContent = label; }, 2500);
+      // The button label and the confirmation clear together.
+      reset = setTimeout(() => { button.textContent = label; status.textContent = ""; }, 2500);
     } catch {
       setTimeout(() => { status.textContent = " Select and copy the address."; }, 100);
     }

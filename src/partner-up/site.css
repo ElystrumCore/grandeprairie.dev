@@ -311,11 +311,12 @@ footer .footer-brand p { margin: 0; color: var(--muted); }
   .faq-grid { grid-template-columns: minmax(0, 1fr); gap: 1.4rem; }
 }
 footer.wrap { display: grid; grid-template-columns: minmax(0, 1.3fr) auto minmax(0, 1fr); align-items: center; gap: 1.25rem clamp(1.5rem, 4vw, 3rem); padding-block: 2rem; }
-@media (min-width: 901px) {
+/* Three footer columns only from 1024px: narrower, the links wrapped onto two rows. */
+@media (min-width: 1024px) {
   .footer-links { justify-content: flex-end; }
   footer .footer-note { text-align: center; }
 }
-@media (max-width: 900px) {
+@media (max-width: 1023px) {
   footer.wrap { grid-template-columns: minmax(0, 1fr); align-items: start; }
   footer .footer-note { text-align: left; }
 }
@@ -354,7 +355,7 @@ footer.wrap { display: grid; grid-template-columns: minmax(0, 1.3fr) auto minmax
   #about .service-area { grid-column: 2; grid-row: 1 / span 2; }
 }
 @media (max-width: 899px) {
-  .levels .paw-levels, .thanks .thanks-sponsors { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .levels .paw-levels, .thanks .thanks-sponsors, .thanks .paw-sponsors { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 700px) {
   .thanks .paw-sponsors { grid-template-columns: minmax(0, 1fr); }
@@ -377,6 +378,9 @@ footer.wrap { display: grid; grid-template-columns: minmax(0, 1.3fr) auto minmax
 .slides { position: absolute; inset: 0 0 0 30%; z-index: -2; margin: 0; padding: 0; list-style: none; overflow: hidden; }
 .slide { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity 1.4s ease, visibility 0s linear 1.4s; }
 .slide.is-current { opacity: 1; visibility: visible; transition: opacity 1.4s ease, visibility 0s; }
+@media (prefers-reduced-motion: reduce) {
+  .slide, .slide.is-current { transition: none; }
+}
 .slide img { width: 100%; height: 100%; object-fit: cover; display: block; transform-origin: var(--focus, 50% 50%); object-position: var(--focus, 50% 50%); }
 /* The overlay: solid navy under the text, feathering into the photo. Wix calls this the background overlay. */
 .hero.bgshow::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
@@ -390,8 +394,8 @@ footer.wrap { display: grid; grid-template-columns: minmax(0, 1.3fr) auto minmax
 .bgshow .primary { box-shadow: 0 0 0 2px rgb(255 255 255 / .9); }
 .bgshow :focus-visible { outline-color: #ffd28a; }
 /* Caption and controls sit bottom-right, over the photo. */
-.show-bar { position: absolute; z-index: 2; right: 0; bottom: 0; left: 30%; display: flex; align-items: flex-end; justify-content: flex-end; gap: 1rem;
-  padding: 0 max(5.5%, calc((100% - 1152px) / 2)) 1.1rem 1.5rem; }
+.show-bar { position: absolute; z-index: 2; right: 0; bottom: 0; left: 0; display: flex; align-items: flex-end; justify-content: flex-end; gap: 1rem;
+  padding: 0 max(5.5%, calc((100% - 1152px) / 2)) 1.1rem; }
 .show-caption { margin: 0 auto 0 0; max-width: 54ch; font-size: .92rem; line-height: 1.4; color: #fff; text-shadow: 0 1px 3px rgb(0 0 0 / .6); min-height: 2.8em; display: flex; align-items: flex-end; }
 .show-controls { display: flex; align-items: center; gap: .35rem; flex: none; }
 .show-dot, .show-toggle { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: #fff; cursor: pointer; }
@@ -414,11 +418,93 @@ footer.wrap { display: grid; grid-template-columns: minmax(0, 1.3fr) auto minmax
   .slides { position: relative; inset: auto; order: 0; aspect-ratio: 16 / 10; }
   .slides::after { content: ""; position: absolute; inset: 0; pointer-events: none;
     background: linear-gradient(0deg, rgb(20 20 60 / .6), rgb(20 20 60 / 0) 30%); }
-  .show-bar { order: 1; position: relative; inset: auto; display: block; padding: .75rem 4.5% 0; }
-  .show-caption { margin: 0; max-width: none; min-height: 2lh; font-size: .88rem; color: #dcdcf8; text-shadow: none; }
+  /* Inline padding matches .wrap (5.5% here, the 91%/38rem column at 700px and below), so the
+     caption lines up with the headline. Spare caption lines fall below the text, not above it.
+     Focus order (decided 2026-12-06): the dots stay after the hero buttons in the DOM, so desktop
+     reaches Donate first; here they show above the headline, a minor visual/focus mismatch. */
+  .show-bar { order: 1; position: relative; inset: auto; display: block; padding: .75rem 5.5% 0; }
+  .show-caption { margin: 0; max-width: none; min-height: 2lh; font-size: .88rem; color: #dcdcf8; text-shadow: none; align-items: flex-start; }
   .show-controls { position: absolute; right: 2.5%; top: -3.3rem; }
   .bgshow .wrap { order: 2; }
   .bgshow .hero-copy { max-width: none; padding-block: 1.1rem 2.6rem; }
 }
+@media (max-width: 700px) { .show-bar { padding-inline: max(4.5%, calc((100% - 38rem) / 2)); } }
 @media (max-width: 600px) { .slides { aspect-ratio: 4 / 3; } }
 @media (max-width: 360px) { .show-caption { min-height: 3lh; } }
+
+/* 901-1100px: the photo starts further right so the dogs clear the headline and buttons. */
+@media (min-width: 901px) and (max-width: 1100px) {
+  .slides { left: 40%; }
+  .hero.bgshow::before {
+    background: linear-gradient(90deg, var(--blue) 0 40%, rgb(36 37 123 / .82) 47%, rgb(36 37 123 / .25) 62%, rgb(36 37 123 / 0) 72%),
+                linear-gradient(0deg, rgb(20 20 60 / .55), rgb(20 20 60 / 0) 26%); }
+}
+
+/* Short last lines: avoid single words left alone (headings already balance). */
+p, summary, .supporter-role, .route-links a, .concept-banner { text-wrap: pretty; }
+.profile-story .story-lede { text-wrap: balance; }
+
+/* Concept-preview banner and the foundation's review checklist (preview only). */
+.concept-banner p { margin: 0; }
+.review-panel { border: 0; max-width: 46rem; margin: .35rem auto 0; text-align: left; }
+.review-panel > summary { display: inline-flex; justify-content: center; gap: .45rem; width: 100%; padding-block: .3rem; min-height: 32px; font-size: .9rem; font-weight: 700; color: #ffd6dc; }
+.review-panel > summary::after { font-size: 1.1rem; }
+.review-panel > div { padding: .25rem 0 .6rem; }
+.review-panel ol { margin: 0 0 .5rem; padding-left: 1.4rem; display: grid; gap: .3rem; }
+.review-panel p { color: white; }
+.review-panel a { color: #ffd6dc; }
+.concept-banner :focus-visible { outline-color: #ffd28a; }
+
+/* The address as text under the main email buttons, for webmail users. */
+.mail-fallback { margin: .6rem 0 0; }
+.support .mail-fallback { color: rgb(255 255 255 / .82); }
+.levels .mail-fallback { margin-top: .75rem; }
+.other-ways .review-note { max-width: 34ch; }
+
+/* Wide screens: share the empty space in the two-column sections. */
+@media (min-width: 701px) {
+  .giving-grid { align-items: center; }
+  .support-grid > div:first-child { position: sticky; top: calc(var(--header-h) + 1.5rem); }
+}
+
+/* Small phones: keep the map labels readable. */
+@media (max-width: 400px) {
+  .map-overlay text { font-size: 40px; }
+  .map-overlay .place.main text { font-size: 46px; }
+  .map-overlay .region { font-size: 32px; letter-spacing: .14em; }
+  .map-overlay .region.big { font-size: 46px; letter-spacing: .2em; }
+  .map-overlay .water { font-size: 32px; }
+}
+
+/* Windows High Contrast and other forced-colour modes drop backgrounds, so give the pill
+   buttons a border and keep the current slideshow dot filled with a system colour. */
+@media (forced-colors: active) {
+  .button { border: 2px solid currentColor; }
+  .show-dot[aria-current="true"]::before { background: ButtonText; }
+  .show-toggle { border: 2px solid ButtonText; }
+}
+
+/* Print: the page in dark ink on white, with the hero photo, menus and slideshow controls left out. */
+@media print {
+  .skip, .show-bar, .slides, .menu-toggle, #mobile-nav, .copy-email, .nav-donate, .desktop-nav { display: none !important; }
+  .site-header { position: static; }
+  .concept-banner { background: none; color: var(--ink); border-bottom: 1px solid var(--line); }
+  .concept-banner strong, .review-panel > summary, .review-panel p, .review-panel a { color: var(--ink); }
+  .hero.bgshow { display: block; min-height: 0; background: none; color: var(--ink); }
+  .hero.bgshow::before { display: none; }
+  .bgshow h1 { color: var(--blue); }
+  .bgshow .place { color: var(--red); }
+  .bgshow .hero-copy > p:not(.place), .bgshow .textlink { color: var(--ink); }
+  .bgshow .hero-copy { padding-block: 1rem; }
+  .support, .support h2, .support a, .giving-contact h3, #direct-giving h3 { background: none; color: var(--ink); }
+  .support .cost-fact, .support .cost-fact strong, .support .mail-fallback { color: var(--ink); }
+  .giving-contact { border-color: var(--line); }
+  .paw-levels li.top, .thanks-presenting .presenting { background: none; box-shadow: inset 0 0 0 1px var(--ink); }
+  .paw-levels li.top :is(.level-name, .level-range), .thanks-presenting .presenting :is(.supporter-name, .supporter-role) { color: var(--ink); }
+  .profile-story > div:first-child, .support-grid > div:first-child { position: static; }
+  summary::after { display: none; }
+  .button { background: none !important; color: var(--ink) !important; box-shadow: none !important; border: 1px solid var(--ink); }
+  .section-space { padding-block: 1.5rem; }
+  article, li, figure, details, .giving-contact { break-inside: avoid; }
+  h2, h3 { break-after: avoid; }
+}
