@@ -12,6 +12,11 @@ export default defineConfig({
   build: {
     outDir: "dist",
     rollupOptions: {
+      // The Partner Up Foundation page is its own static page at /partner-up/.
+      input: {
+        main: path.resolve(__dirname, "index.html"),
+        partnerUp: path.resolve(__dirname, "partner-up/index.html"),
+      },
       output: {
         manualChunks(id) {
           if (!id.includes("node_modules")) return undefined;

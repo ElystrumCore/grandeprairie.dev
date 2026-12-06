@@ -49,7 +49,7 @@ async function walk(dir) {
     else if (banned.has(createHash("sha256").update(await readFile(path)).digest("hex"))) problems.push(`${path}: is the unblurred phone-tag photo`);
   }
 }
-if (banned.size) await walk("partner-up");
+if (banned.size) for (const dir of ["partner-up", "public/partner-up"]) await walk(dir);
 for (const p of problems) console.error(p);
 console.log(problems.length ? `${problems.length} rule violation(s)` : `Rules OK (${sources.length} files)`);
 if (problems.length) process.exitCode = 1;

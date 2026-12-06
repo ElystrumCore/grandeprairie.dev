@@ -3,8 +3,7 @@ import { resolve } from "node:path";
 import { build } from "vite";
 
 // Keep the review copy usable offline. Public API data is only loaded on the hosted page.
-// Assets live in partner-up/ (not public/), so `npm run build` does not ship them to dist/ before
-// the foundation approves the photos; Vite's dev server still serves them at /partner-up/....
+// The page is partner-up/index.html; its images and fonts are in public/partner-up/ (served at /partner-up/...).
 const output = process.argv[2];
 if (!output) throw new Error("Pass the destination HTML file as the first argument.");
 const html = await readFile("partner-up/index.html", "utf8");
@@ -17,7 +16,7 @@ const bundle = await build({
 const result = Array.isArray(bundle) ? bundle[0] : bundle;
 const outputText = result.output[0].code;
 const licenses = await Promise.all(["dm-serif-text", "source-sans-3"].map(
-  face => readFile(`partner-up/fonts/${face}-OFL.txt`, "utf8")
+  face => readFile(`public/partner-up/fonts/${face}-OFL.txt`, "utf8")
 ));
 
 let standalone = html
@@ -36,7 +35,7 @@ const localAsset = /"((?:\/partner-up\/)[^"\n]+?\.(?:png|webp|jpe?g|woff2|mp4|we
 const embedded = new Map();
 for (const [, path] of standalone.matchAll(localAsset)) {
   if (embedded.has(path)) continue;
-  const bytes = await readFile(`.${path}`);
+  const bytes = await readFile(`public${path}`);
   const type = mime[path.split(".").pop()];
   embedded.set(path, `data:${type};base64,${bytes.toString("base64")}`);
 }

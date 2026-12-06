@@ -30,3 +30,19 @@
 
 /api/*
   X-Robots-Tag: noindex, nofollow
+
+# Partner Up Foundation page: a preview for the foundation, kept out of search until they choose a domain.
+/partner-up
+  X-Robots-Tag: noindex, nofollow
+
+/partner-up/*
+  X-Robots-Tag: noindex, nofollow
+
+/partner-up/photos/*
+  Cache-Control: public, max-age=604800
+
+/partner-up/sponsors/*
+  Cache-Control: public, max-age=604800
+
+/partner-up/fonts/*
+  Cache-Control: public, max-age=2592000
