@@ -6,7 +6,8 @@
     "Everyone listed signed a sponsor/donor release that includes visibility, so individuals are named.",
     "A 'check' is a question still open with the foundation; open checks are listed in the section's review note. Delete the check once it is answered.",
     "logo is a path under public/ (served at /partner-up/sponsors/...). Use only logos the foundation or sponsor supplies. url stays null unless they supply one.",
-    "Spellings were checked against each business's own listings (December 2026): Bailly’s Transload, Northern Metalic, Ritual Hair Studio, Carmen’s Tea, B3 Practice & Supports, The Bed Shoppe, Shepherd’s Fold. Jason Glass is the chuckwagon driver (Glass Wagon Racing on the dinner thank-you board)."
+    "Spellings were checked against each business's own listings (December 2026): Bailly’s Transload, Northern Metalic, Ritual Hair Studio, Carmen’s Tea, B3 Practice & Supports, The Bed Shoppe, Shepherd’s Fold. Jason Glass is the chuckwagon driver (Glass Wagon Racing on the dinner thank-you board).",
+    "Venues, the Rotary years (2025 and 2026), Pattison as media sponsor, and the 2026 year for Duc’s Delivery and Calvin White were confirmed by Cathy Botten in January 2027. All three dinners had silent and live auctions."
   ],
   "annualSponsors": [
     {
@@ -18,10 +19,6 @@
       ],
       "years": [
         {
-          "year": 2024,
-          "level": "Bronze sponsor"
-        },
-        {
           "year": 2025,
           "level": "Bronze Paw"
         },
@@ -29,8 +26,7 @@
           "year": 2026,
           "level": "Bronze Paw"
         }
-      ],
-      "check": "2026 Bronze Paw is taken from your old sponsor page (it is not in the list you sent). Is that right?"
+      ]
     },
     {
       "name": "Bailly’s Transload Ltd.",
@@ -53,8 +49,7 @@
           "year": 2026,
           "level": "Puppy Heart"
         }
-      ],
-      "check": "Duc’s Delivery (Puppy Heart) and Calvin White (Puppy Tail) were listed without a year. Are they 2026?"
+      ]
     },
     {
       "name": "Calvin White",
@@ -70,6 +65,7 @@
     {
       "year": 2026,
       "title": "Sherlock Bones: The Case of the Pupnapped Service Dog",
+      "venue": "Five Mile Hall",
       "sponsors": [
         {
           "name": "Woody Creek Homes",
@@ -110,8 +106,7 @@
         },
         {
           "name": "Pattison",
-          "role": "Dinner sponsor",
-          "check": "Pattison is on your dinner thank-you board but not in the list you sent. Keep them, and as which kind of sponsor?"
+          "role": "Media sponsor"
         }
       ],
       "donors": [
@@ -155,6 +150,7 @@
     {
       "year": 2025,
       "title": "Bone Appetit & Brain Busters",
+      "venue": "The Lion’s Den Pub",
       "sponsors": [
         {
           "name": "Woody Creek Homes",
@@ -208,6 +204,7 @@
     {
       "year": 2024,
       "title": "Pups in the Pub",
+      "venue": "the Crown & Anchor Pub",
       "sponsors": [],
       "donors": [
         "Trio of Hearts Custom Sewing & Design",
