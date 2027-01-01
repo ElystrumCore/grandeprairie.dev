@@ -194,7 +194,7 @@ summary:hover { text-decoration: underline; text-underline-offset: .25em; }
 .support h2 + a { margin-top: 1.2rem; }
 .giving-contact { padding: 1.5rem; border: 1px solid #9394c8; border-radius: var(--radius-sm); }
 .giving-contact h3 { color: white; }
-.routes h3, .giving-contact h3 { font: 400 clamp(1.4rem, 2vw, 1.65rem)/1.15 "DM Serif Text", "Partner Serif Fallback", Georgia, serif; }
+.giving-contact h3 { font: 400 clamp(1.4rem, 2vw, 1.65rem)/1.15 "DM Serif Text", "Partner Serif Fallback", Georgia, serif; }
 .giving-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "intro options"; align-items: start; gap: 1.2rem clamp(2rem, 5vw, 5rem); padding-block: clamp(1.75rem, 3.6vw, 3.25rem); }
 .giving-intro { grid-area: intro; }
 .giving-options { grid-area: options; }
@@ -204,8 +204,6 @@ summary:hover { text-decoration: underline; text-underline-offset: .25em; }
 .other-ways { background: var(--blush); }
 .other-ways .direct-email { color: var(--ink); }
 .stories h2 { max-width: none; }
-.routes { border-left: 3px solid var(--line); padding-inline-start: 1.4rem; }
-.route-links { display: grid; gap: .75rem; list-style: none; padding: 0; margin: 1rem 0 0; }
 .profile-story video, .profile-story img, .people img, .event-photo { display: block; max-width: 100%; max-height: 24rem; object-fit: contain; border-radius: var(--radius-sm); }
 .profile-story blockquote { margin: 1.2rem 0; font-size: 1.3rem; }
 .people { display: flex; flex-wrap: wrap; gap: 1rem 2rem; padding: 0; list-style: none; }
@@ -277,6 +275,10 @@ summary:hover { text-decoration: underline; text-underline-offset: .25em; }
 .cost-fact strong { display: block; font: 400 clamp(1.9rem, 3vw, 2.6rem)/1.1 "DM Serif Text", "Partner Serif Fallback", Georgia, serif; color: var(--red); }
 .help-photo, .community-photo { margin: 1.5rem 0; }
 .help-photo img, .community-photo img { display: block; width: 100%; max-width: 22rem; height: auto; border-radius: var(--radius-sm); }
+.aware-photo, .sponsor-photo { margin: 1rem 0 1.25rem; }
+.aware-photo img, .sponsor-photo img { display: block; width: 100%; height: auto; border-radius: var(--radius-sm); }
+.sponsor-photo { max-width: 30rem; margin-bottom: 2.25rem; }
+.aware-photo figcaption, .sponsor-photo figcaption { margin-top: .5rem; font-size: .9rem; color: var(--muted); }
 .community-photo figcaption { margin-top: .5rem; font-size: .9rem; color: var(--muted); }
 .support .cost-fact { color: rgb(255 255 255 / .82); }
 .support .cost-fact strong { color: #fff; }
@@ -341,13 +343,11 @@ footer.wrap { display: grid; grid-template-columns: minmax(0, 1.3fr) auto minmax
   #about .about { grid-template-columns: minmax(0, 1fr); row-gap: clamp(1.7rem, 4vw, 2.5rem); }
   #about .about-copy { grid-row: 1; }
 }
-/* Desktop: the funding ask and the qualified-dog routes share the left column and the map
-   takes the right, so neither column is left with a tall empty band (QA: about balance). */
+/* Desktop: the funding ask on the left, the service-area map on the right. */
 #about .service-area { margin-top: 0; }
 @media (min-width: 1024px) {
   #about .about { grid-template-columns: minmax(0, 1fr) minmax(0, 30rem); grid-template-rows: auto 1fr; column-gap: clamp(3rem, 6vw, 6rem); row-gap: 2.5rem; }
   #about .about-copy { grid-column: 1; grid-row: 1; }
-  #about .routes { grid-column: 1; grid-row: 2; }
   #about .service-area { grid-column: 2; grid-row: 1 / span 2; }
 }
 @media (max-width: 899px) {
@@ -461,7 +461,7 @@ footer.wrap { display: grid; grid-template-columns: minmax(0, 1.3fr) auto minmax
 }
 
 /* Short last lines: avoid single words left alone (headings already balance). */
-p, summary, .supporter-role, .route-links a, .concept-banner { text-wrap: pretty; }
+p, summary, .supporter-role, .concept-banner { text-wrap: pretty; }
 .profile-story .story-lede { text-wrap: balance; }
 
 /* Concept-preview banner and the foundation's review checklist (preview only). */
