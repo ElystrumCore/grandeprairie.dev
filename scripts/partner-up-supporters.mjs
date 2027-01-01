@@ -69,6 +69,10 @@ export function render(data) {
     out.push(`  <li>${logo(sponsor)}<span class="supporter-name">${escape(sponsor.name)}</span><span class="supporter-role">${escape(levelLine(sponsor.years))}</span></li>`);
   }
   out.push(`</ul>`);
+  if (data.sponsorPhoto) {
+    const { src, size, alt, caption } = data.sponsorPhoto;
+    out.push(`<figure class="sponsor-photo"><img src="${escape(src)}" width="${size[0]}" height="${size[1]}" alt="${escape(alt)}" loading="lazy"><figcaption>${escape(caption)}</figcaption></figure>`);
+  }
 
   out.push(`<h3 class="thanks-heading" id="suppers-title">Our annual fundraising dinner</h3>`);
   out.push(`<p class="thanks-lede">Thank you to everyone who sponsored our dinners and donated to the auctions.</p>`);

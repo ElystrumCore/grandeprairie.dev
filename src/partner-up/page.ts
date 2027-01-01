@@ -37,6 +37,11 @@ const address = document.querySelector("#updates-address")?.textContent;
 const feedback = document.querySelector("#copy-feedback");
 if (copyButton && address && feedback) enableCopy(copyButton, address, feedback);
 
+const transferCopy = document.querySelector<HTMLButtonElement>(".giving-contact .copy-email");
+const transferAddress = document.querySelector("#etransfer-address")?.textContent;
+const transferFeedback = document.querySelector("#etransfer-feedback");
+if (transferCopy && transferAddress && transferFeedback) enableCopy(transferCopy, transferAddress, transferFeedback);
+
 // Keep in step with the menu breakpoint in site.css (@media (max-width: 700px)).
 const MENU_QUERY = "(max-width: 700px)";
 const header = document.querySelector<HTMLElement>(".site-header");

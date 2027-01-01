@@ -61,6 +61,15 @@
       ]
     }
   ],
+  "sponsorPhoto": {
+    "src": "/partner-up/photos/hero-snowmen.webp",
+    "size": [
+      1320,
+      900
+    ],
+    "alt": "Two chocolate Labrador puppies in service dog vests sit between two large snowman figures at a holiday display.",
+    "caption": "Puppies in vests sponsored by Bailly’s and the Rotary Club of Grande Prairie Sunrise. Photo: Partner Up Academy, Woody and Buzz."
+  },
   "suppers": [
     {
       "year": 2026,
